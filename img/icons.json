@@ -1,0 +1,65 @@
+{
+ "heads": {
+  "chantier": [
+   "chantier-1",
+   "chantier-2",
+   "chantier-3",
+   "chantier-4",
+   "chantier-5",
+   "chantier-6"
+  ],
+  "bureau": [
+   "bureau-1",
+   "bureau-2",
+   "bureau-3",
+   "bureau-4"
+  ],
+  "artisan": [
+   "artisan-1",
+   "artisan-2",
+   "artisan-3",
+   "artisan-4",
+   "artisan-5",
+   "artisan-6"
+  ],
+  "personne": [
+   "personne-1",
+   "personne-2",
+   "personne-3",
+   "personne-4"
+  ]
+ },
+ "lots": {
+  "moe": true,
+  "etudes": true,
+  "terrassement": true,
+  "gros-oeuvre": true,
+  "charpente": true,
+  "conduit": true,
+  "echafaudage": true,
+  "raccordement": true,
+  "branchements": true,
+  "menuiseries-ext": true,
+  "electricite": true,
+  "platrerie": true,
+  "isolation": true,
+  "clim-pac": true,
+  "sanitaire": true,
+  "carrelage": true,
+  "parquet": true,
+  "peinture": true,
+  "menuiseries-int": true,
+  "enduit": true,
+  "photovoltaique": true,
+  "cuisine": true,
+  "commune": true,
+  "taxes": true,
+  "divers": true
+ },
+ "shops": {
+  "magasin": true,
+  "mairie": true,
+  "energie": true
+ },
+ "app": true
+}
