@@ -1,0 +1,270 @@
+// Appels à ChatGPT (API Responses d'OpenAI) : analyse de documents, tri des mails, comparaison de versions.
+import * as sync from "./sync.js";
+
+export const MODELS = [
+  { id: "gpt-6.1-terra", label: "GPT-6.1 Terra · précis (conseillé)" },
+  { id: "gpt-6-luna", label: "GPT-6 Luna · très économique" },
+  { id: "gpt-6.2-sol", label: "GPT-6.2 Sol · le plus fin" },
+];
+export const DEFAULT_MODEL = "gpt-6.1-terra";
+export const FAST_MODEL = "gpt-6-luna";
+
+const S = (t) => ({ type: [t, "null"] });
+const DATE = { type: ["string", "null"], description: "AAAA-MM-JJ" };
+
+const ITEM = {
+  type: "object", additionalProperties: false,
+  properties: {
+    source: { type: "integer", description: "0 = document principal ou corps du mail ; n = pièce jointe n" },
+    kind: { type: "string", enum: ["devis", "facture", "commande", "expedition", "livraison", "courrier", "autre"] },
+    title: { type: "string", description: "Titre court et parlant, 2 à 5 mots, ex. « Devis électricité RDC »" },
+    supplier: S("string"),
+    supplier_email: S("string"),
+    is_moe: { type: "boolean" },
+    lot: { type: "string" },
+    number: S("string"),
+    date: DATE,
+    amount_ht: S("number"), amount_tva: S("number"), amount_ttc: S("number"), tva_rate: S("number"),
+    retenue_garantie: S("number"),
+    due_date: DATE,
+    paid: { type: "string", enum: ["oui", "non", "inconnu"] },
+    order_number: S("string"),
+    tracking_number: S("string"), carrier: S("string"), tracking_url: S("string"),
+    expected_delivery: DATE, delivered_date: DATE,
+    online_purchase: { type: "boolean" },
+    return_days: S("integer"), return_deadline: DATE, return_info: S("string"),
+    match_id: S("string"),
+    version_of: S("string"),
+    events: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        properties: { date: { type: "string" }, time: S("string"), title: { type: "string" } },
+        required: ["date", "time", "title"],
+      },
+    },
+    question: S("string"),
+    question_event: S("string"),
+    summary: { type: "string" },
+  },
+};
+ITEM.required = Object.keys(ITEM.properties);
+
+const ANALYSE_SCHEMA = {
+  type: "object", additionalProperties: false,
+  properties: {
+    mail: {
+      anyOf: [
+        {
+          type: "object", additionalProperties: false,
+          properties: {
+            summary: { type: "string" }, artisan: S("string"), lot: { type: "string" }, relevant: { type: "boolean" },
+          },
+          required: ["summary", "artisan", "lot", "relevant"],
+        },
+        { type: "null" },
+      ],
+    },
+    items: { type: "array", items: ITEM },
+  },
+  required: ["mail", "items"],
+};
+
+const TRIAGE_SCHEMA = {
+  type: "object", additionalProperties: false,
+  properties: {
+    mails: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        properties: {
+          ref: { type: "string" },
+          relevant: { type: "boolean" },
+          artisan: S("string"),
+          lot: { type: "string" },
+          summary: { type: "string" },
+          kind: { type: "string", enum: ["devis", "facture", "commande", "expedition", "livraison", "rdv", "info", "question", "autre"] },
+        },
+        required: ["ref", "relevant", "artisan", "lot", "summary", "kind"],
+      },
+    },
+  },
+  required: ["mails"],
+};
+
+const COMPARE_SCHEMA = {
+  type: "object", additionalProperties: false,
+  properties: {
+    summary: { type: "string" },
+    delta_ht: S("number"), delta_ttc: S("number"),
+    changes: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        properties: {
+          change: { type: "string", enum: ["ajout", "suppression", "modification"] },
+          label: { type: "string" }, before: S("string"), after: S("string"), delta_ht: S("number"),
+        },
+        required: ["change", "label", "before", "after", "delta_ht"],
+      },
+    },
+  },
+  required: ["summary", "delta_ht", "delta_ttc", "changes"],
+};
+
+const SHEET_SCHEMA = {
+  type: "object", additionalProperties: false,
+  properties: {
+    budget_total: S("number"),
+    funding: {
+      type: "array",
+      items: { type: "object", additionalProperties: false, properties: { name: { type: "string" }, amount: { type: "number" } }, required: ["name", "amount"] },
+    },
+    lots: { type: "array", items: { type: "string" } },
+    remarks: { type: "string" },
+    rows: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        properties: {
+          ref: { type: "string" },
+          kind: { type: "string", enum: ["devis", "facture", "commande", "paiement", "autre"] },
+          title: { type: "string" }, supplier: S("string"), lot: { type: "string" }, number: S("string"),
+          date: DATE, estimate: S("number"), amount_ht: S("number"), amount_ttc: S("number"),
+          status: { type: "string", enum: ["payee", "a_payer", "reglee_direct", "signe", "en_attente", "refuse", "inconnu"] },
+          due_date: DATE, paid_date: DATE, paid_by: S("string"), devis_ref: S("string"), notes: S("string"),
+        },
+        required: ["ref", "kind", "title", "supplier", "lot", "number", "date", "estimate", "amount_ht", "amount_ttc", "status", "due_date", "paid_date", "paid_by", "devis_ref", "notes"],
+      },
+    },
+  },
+  required: ["budget_total", "funding", "lots", "remarks", "rows"],
+};
+
+const SHEET_RULES = `Tu lis le tableau de suivi (Excel) qu'un particulier tenait pour le chantier de sa maison. Chaque ligne commence par son numéro (L12…). Transforme-le en éléments :
+- Pour chaque entreprise qui a un montant de devis : un élément « devis » (ref = numéro de la ligne, ex. « L18 »), amount_ttc = montant du devis, estimate = montant de la colonne estimatif / budget prévu s'il existe. Une ligne qui n'a qu'un estimatif sans devis = devis en_attente avec amount_ttc null et estimate rempli.
+- Pour chaque montant réglé (colonne factures / payé / réglé), y compris les lignes de continuation sans lot ni entreprise qui appartiennent à l'entreprise au-dessus : un élément « facture » avec status payee, paid_date = la date de la ligne, paid_by = la personne ou le compte qui a payé (texte de la colonne « réglé par », tel quel), devis_ref = ref du devis de cette entreprise. Payé en espèces ou en dehors du circuit habituel = reglee_direct.
+- Un montant indiqué « à payer » = facture a_payer liée au devis.
+- Un devis qui a déjà des paiements ou qui est compté dans le reste à payer est signe ; « en attente » ou « à valider » = en_attente ; sinon inconnu.
+- Dans ce genre de tableau les montants sont TTC sauf mention HT : mets-les dans amount_ttc.
+- lot : utilise les lots du tableau, réécrits proprement (minuscules avec majuscule initiale et accents, ex. « Gros œuvre », « Maîtrise d'œuvre », « Électricité »). Renvoie la liste de ces lots dans lots, dans l'ordre du tableau. Les lignes sans lot appartiennent au lot au-dessus.
+- funding : les sources de financement (héritage, vente, prêt, apport…) avec leur montant. budget_total = total disponible pour la construction s'il figure, sinon null.
+- Ignore les lignes de total, sous-totaux, en-têtes, récapitulatifs (« payé par… », « budget restant… ») et les colonnes calculées (sous-total payé, reste à payer).
+- title : court, ex. « Devis gros œuvre », « Acompte 2 gros œuvre ». Dates AAAA-MM-JJ. Montants en nombres.
+- remarks : une phrase sur ce que tu as compris (nombre d'entreprises, de paiements, colonnes).`;
+
+function contextText(ctx) {
+  const lines = [];
+  lines.push(`Date du jour : ${ctx.today}.`);
+  if (ctx.moe) lines.push(`Le maître d'œuvre du chantier s'appelle : ${ctx.moe}.`);
+  lines.push(`Lots possibles (utilise exactement un de ces libellés, ou « ? » si tu ne sais pas) : ${ctx.lots.join(" | ")}.`);
+  if (ctx.artisans?.length) lines.push("Artisans connus (nom | lot | e-mails) :\n" + ctx.artisans.map((a) => `- ${a.name} | ${a.lot || "?"} | ${(a.emails || []).join(", ")}`).join("\n"));
+  if (ctx.docs?.length) lines.push("Documents déjà enregistrés (id | type | fournisseur | n° | date | TTC | titre | n° commande | n° suivi) :\n" + ctx.docs.join("\n"));
+  return lines.join("\n\n");
+}
+
+const ANALYSE_RULES = `Tu aides un particulier à suivre le chantier de construction de sa maison (en France). Tu lis des documents (devis, factures, bons de commande, mails de commande ou d'expédition, courriers du maître d'œuvre, avis de taxe…) et tu en extrais les informations utiles, sans rien inventer.
+
+Règles :
+- Renvoie un élément par document distinct. Un mail avec une facture en pièce jointe = un élément « facture » (source = n° de la pièce jointe). Un mail sans document mais avec une info utile (rendez-vous, question, consigne) = « courrier ».
+- kind : « commande » = confirmation d'achat (magasin, site internet) ; « expedition » = colis expédié / numéro de suivi ; « livraison » = colis livré ; « facture » = facture ou acompte ; « devis » = devis, proposition, avenant chiffré.
+- Montants en euros, nombres décimaux sans symbole. amount_ttc = total TTC du document. retenue_garantie = montant retenu au titre de la retenue de garantie s'il apparaît, sinon null.
+- paid : « oui » si le document indique que c'est déjà réglé (facture acquittée, paiement par carte en ligne), « non » s'il reste à payer, « inconnu » sinon.
+- due_date : date limite de paiement si indiquée (ou calculable : « à 30 jours » → date du document + 30 j).
+- Retours : return_days / return_deadline / return_info seulement si le texte en parle explicitement. N'invente pas de délai légal : laisse null.
+- online_purchase : vrai pour un achat à distance (site internet, téléphone).
+- match_id : id d'un document déjà enregistré auquel celui-ci se rattache : facture d'un devis existant, expédition ou livraison d'une commande existante, ou MÊME document déjà saisi à la main / importé du tableau (même fournisseur, même type, même montant à 1 % près, date proche). Compare n° de commande, n° de suivi, fournisseur, montants. Sinon null.
+- version_of : id d'un document déjà enregistré dont celui-ci est une NOUVELLE VERSION (même fournisseur, même objet, devis révisé, indice B, avenant qui remplace, facture rectifiée). Sinon null. Ne confonds pas avec match_id.
+- is_moe : vrai si l'émetteur est le maître d'œuvre (honoraires, maîtrise d'œuvre, appels de fonds…).
+- events : rendez-vous ou dates à retenir (réunion de chantier, passage d'un artisan, livraison prévue d'un gros équipement, échéance d'une taxe). time au format HH:MM ou null.
+- question : une seule question très courte à poser à l'utilisateur, uniquement si une date importante manque pour agir (sinon null) ; question_event = titre de l'événement à créer avec la réponse.
+- summary : une phrase de 15 mots maximum, en français simple.
+- mail : rempli uniquement si la source est un mail (résumé en 3 à 8 mots, artisan = nom de l'entreprise ou de la personne, lot, relevant = le mail concerne-t-il le chantier). Sinon null.
+- Dates au format AAAA-MM-JJ.`;
+
+const TRIAGE_RULES = `Tu tries les mails d'un particulier qui fait construire sa maison. Pour chaque mail :
+- relevant : vrai seulement s'il concerne le chantier, les travaux, les artisans, le maître d'œuvre, des achats de matériaux, d'équipements ou de mobilier pour la maison, des livraisons, des taxes ou démarches liées à la construction. Faux pour les newsletters, publicités génériques et mails personnels sans rapport.
+- artisan : nom de l'entreprise ou de l'artisan concerné (pas la plateforme d'envoi), sinon null.
+- lot : un des lots fournis, ou « ? ».
+- summary : résumé en 3 à 8 mots, ex. « Devis révisé pose carrelage étage », « RDV vendredi 9h pose escalier ».
+- kind : nature principale du mail.
+Renvoie un élément par mail, avec la même ref.`;
+
+const COMPARE_RULES = `Compare deux versions d'un même document de chantier (A = ancienne, B = nouvelle). Liste les différences concrètes : lignes ajoutées, supprimées ou modifiées (quantités, prix, prestations, dates, conditions). delta_ht et delta_ttc = total B − total A. summary : une phrase courte qui dit l'essentiel (ex. « +2 prises et radiateur sèche-serviettes, +640 € TTC »). Maximum 25 changements, les plus importants d'abord.`;
+
+function extractText(data) {
+  if (typeof data.output_text === "string") return data.output_text;
+  for (const o of data.output || []) for (const c of o.content || []) if (c.type === "output_text" && c.text) return c.text;
+  throw new Error("Réponse vide de ChatGPT");
+}
+function friendly(status, data) {
+  const m = data?.error?.message || "";
+  if (status === 401) return "Clé OpenAI refusée : vérifie-la dans les réglages.";
+  if (status === 429) return /quota|billing/i.test(m) ? "Crédit OpenAI épuisé : recharge ton compte OpenAI." : "Trop de demandes d'un coup, réessaie dans une minute.";
+  if (status === 413) return "Fichier trop lourd pour l'analyse.";
+  return m || `Erreur ${status}`;
+}
+
+async function call(body, cfg) {
+  if (cfg.key) {
+    const r = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(friendly(r.status, data));
+    return data;
+  }
+  if (sync.isOn()) {
+    const { ok, status, data } = await sync.callAnalyse(body);
+    if (!ok) throw new Error(friendly(status, data));
+    return data;
+  }
+  throw new Error("NO_KEY");
+}
+
+async function structured({ cfg, model, instructions, content, schema, name }) {
+  const body = {
+    model, instructions, store: false,
+    input: [{ role: "user", content }],
+    text: { format: { type: "json_schema", name, strict: true, schema } },
+  };
+  const data = await call(body, cfg);
+  return JSON.parse(extractText(data));
+}
+
+export function hasEngine(cfg) { return !!cfg.key || sync.isOn(); }
+
+export async function analyse(parts, ctx, cfg) {
+  return structured({
+    cfg, model: cfg.model || DEFAULT_MODEL, name: "analyse_chantier", schema: ANALYSE_SCHEMA,
+    instructions: ANALYSE_RULES + "\n\n" + contextText(ctx),
+    content: parts,
+  });
+}
+
+export async function triage(mails, ctx, cfg) {
+  const text = mails.map((m) => `--- ref: ${m.ref}\nDe : ${m.from}\nDate : ${m.date}\nObjet : ${m.subject}\nPièces jointes : ${m.attachments.join(", ") || "aucune"}\n${m.text.slice(0, 1800)}`).join("\n\n");
+  return structured({
+    cfg, model: cfg.fastModel || FAST_MODEL, name: "tri_mails", schema: TRIAGE_SCHEMA,
+    instructions: TRIAGE_RULES + "\n\n" + contextText({ ...ctx, docs: [] }),
+    content: [{ type: "input_text", text }],
+  });
+}
+
+export async function compare(partsA, partsB, cfg) {
+  return structured({
+    cfg, model: cfg.model || DEFAULT_MODEL, name: "comparaison", schema: COMPARE_SCHEMA,
+    instructions: COMPARE_RULES,
+    content: [{ type: "input_text", text: "VERSION A (ancienne) :" }, ...partsA, { type: "input_text", text: "VERSION B (nouvelle) :" }, ...partsB],
+  });
+}
+
+export async function readSheet(text, ctx, cfg) {
+  return structured({
+    cfg, model: cfg.model || DEFAULT_MODEL, name: "import_tableau", schema: SHEET_SCHEMA,
+    instructions: SHEET_RULES + "\n\n" + contextText({ ...ctx, docs: [] }),
+    content: [{ type: "input_text", text }],
+  });
+}

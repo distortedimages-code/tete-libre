@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F5F2EC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151413" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tête libre">
+<title>Tête libre · chantier</title>
+<meta name="claude:search" content="Application de suivi de chantier de maison : on dépose devis, factures, mails et tableau Excel, l'app range tout par lot et pose des questions simples en tuiles. Budget, factures payées ou à payer, versions de devis comparées, colis et agenda. Interface mobile claire en cartes colorées.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="wrap" id="view" aria-live="polite"></main>
+<nav class="tabs" aria-label="Sections"><div class="in" id="tabs"></div></nav>
+<input type="file" id="fileIn" class="sr" multiple accept="application/pdf,image/*,.eml,message/rfc822,.txt,.html,.htm,.doc,.docx,.xls,.xlsx,.csv,.ods,.odt">
+<input type="file" id="dirIn" class="sr" webkitdirectory multiple>
+<input type="file" id="sheetIn" class="sr" accept=".xlsx,.xls,.xlsm,.csv,.ods">
+<input type="file" id="jsonIn" class="sr" accept="application/json,.json,application/zip,.zip">
+<div class="droplayer" id="droplayer"><div><svg class="ico" viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/><path d="M12 11v6"/><path d="M9.5 13.5l2.5 -2.5l2.5 2.5"/></svg> Lâche, je m'occupe du reste</div></div>
+<div class="toasts" id="toasts"></div>
+<noscript>Active JavaScript pour utiliser Tête libre.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

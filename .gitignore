@@ -1,0 +1,5 @@
+# Jamais de données du chantier dans ce dépôt public
+*.zip
+*.json.bak
+tete-libre-*.json
+donnees/
