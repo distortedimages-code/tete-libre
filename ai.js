@@ -236,6 +236,17 @@ async function structured({ cfg, model, instructions, content, schema, name }) {
 
 export function hasEngine(cfg) { return !!cfg.key || sync.isOn(); }
 
+// vérifie qu'une clé (ou la fonction serveur) répond, avec une toute petite demande
+export async function testKey(cfg) {
+  try {
+    await call({ model: FAST_MODEL, input: "Réponds seulement : OK", max_output_tokens: 16, store: false }, cfg);
+    return true;
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error("Impossible de joindre OpenAI : vérifie la connexion internet.");
+    throw e;
+  }
+}
+
 export async function analyse(parts, ctx, cfg) {
   return structured({
     cfg, model: cfg.model || DEFAULT_MODEL, name: "analyse_chantier", schema: ANALYSE_SCHEMA,

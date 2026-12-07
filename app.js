@@ -8,6 +8,7 @@ import * as ai from "./ai.js";
 import * as L from "./logic.js";
 import { ICONS } from "./icons.js";
 import { loadDemo, clearDemo, hasDemo } from "./demo.js";
+import { avatar, lotIcon, lotColor, lotVisual, setIconSet } from "./avatar.js";
 
 // ---------- petits outils ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -26,6 +27,16 @@ function thumbHTML(d, cls = "") {
   const k = kindOf(d);
   if (isImg(d.thumb)) return `<div class="thumb ${cls}"><img src="${d.thumb}" alt=""></div>`;
   return `<div class="thumb c-${k.color} ${cls}">${ic(k.icon)}</div>`;
+}
+// tête de l'artisan d'un document ou d'un mail
+function whoAv(d, size = 44) {
+  if (d.type === "mail") return avatar(d.artisan || d.fromName || d.fromEmail, d.lot, size);
+  if (d.supplier) return avatar(d.supplier, d.lot, size);
+  return thumbHTML(d);
+}
+// bouton de choix coloré selon l'état (plein quand il est actif)
+function ch(st, icon, label, attrs, on = false) {
+  return `<button class="ch st-${st} ${on ? "on" : ""}" ${attrs}>${ic(on ? "check" : icon)}<span>${esc(label)}</span></button>`;
 }
 function statusPill(d) {
   if (!d.status || !L.STATUS[d.status]) return "";
@@ -59,7 +70,7 @@ function download(name, text, type) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 
-const ui = { tab: (location.hash.slice(1) || "home"), fFact: "todo", fColis: "todo", cal: L.today().slice(0, 7), calSel: null, sheet: null };
+const ui = { tab: (["home", "devis", "factures", "colis", "agenda"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home"), fFact: "todo", fColis: "todo", cal: L.today().slice(0, 7), calSel: null, sheet: null };
 const TABS = [
   { id: "home", label: "Accueil", icon: "home" },
   { id: "devis", label: "Devis", icon: "file-text" },
@@ -138,16 +149,15 @@ function vHome({ all, s, tiles, alerts, docs }) {
       <div><i style="background:var(--amber)"></i><span>À payer</span><b>${L.eur(B.toPay + B.unknown, 1)}</b></div>
       <div><i style="background:var(--violet)"></i><span>Reste sur devis</span><b>${L.eur(B.remainingDevis, 1)}</b></div></div></div>
       ${B.budget ? `<div class="budgetline"><span class="muted">Budget ${L.eur(B.budget, 1)}</span><b style="color:var(--${B.margin < 0 ? "red" : "green"})">${B.margin < 0 ? "Dépassé de " + L.eur(-B.margin, 1) : "Marge " + L.eur(B.margin, 1)}</b></div>` : ""}</div>`;
-    const chip = (n, label, icon, color, tab, a = "tab") => `<button class="chip" data-a="${a}" data-tab="${tab}"><span class="ic c-${color}">${ic(icon)}</span><span class="n">${n}</span>${label}</button>`;
-    h += `<div class="chips">${chip(apayer.length, "à payer", "receipt", "blue", "factures")}${chip(colis, "colis", "truck-delivery", "amber", "colis")}${retours ? chip(retours, "retours", "arrow-back-up", "amber", "colis") : ""}${mailsNew || s.gmailClientId || store.live("mail").length ? chip(mailsNew, "mails", "mail", "gray", "", "mails") : ""}${chip(agenda, "cette semaine", "calendar-event", "coral", "agenda")}</div>`;
+    const stat = (n, label, icon, color, tab, a = "tab") => `<button class="stat c-${color}" data-a="${a}" data-tab="${tab}"><span class="si">${ic(icon)}</span><div><b>${n}</b><span>${label}</span></div></button>`;
+    const hasMail = mailsNew || s.gmailClientId || store.live("mail").length;
+    h += `<div class="stats">${stat(apayer.length, "à payer", "receipt", "blue", "factures")}${stat(agenda, "cette semaine", "calendar-event", "coral", "agenda")}${hasMail ? stat(mailsNew, "nouveaux mails", "mail", "violet", "", "mails") : stat(docs.filter((d) => d.kind === "devis" && d.status === "en_attente").length, "devis en attente", "hourglass", "violet", "devis")}${stat(colis + retours, retours ? "colis et retours" : "colis attendus", "truck-delivery", "amber", "colis")}</div>`;
   }
 
   h += `<label class="drop" id="drop" for="fileIn"><div class="big">${ic("file-upload")}</div><b>${touch ? "Ajouter des documents" : "Glisse tes documents ici"}</b><span>Factures, devis, mails, photos, dossiers, tableau Excel</span></label>
     <div class="dropbtns"><label for="fileIn">${ic("photo")} ${touch ? "Photo ou fichier" : "Fichiers"}</label>${touch ? "" : `<label for="dirIn">${ic("folder")} Dossier</label>`}<button data-a="paste">${ic("clipboard-text")} Coller</button><button data-a="add">${ic("plus")} Saisir</button></div>`;
 
-  if (!ai.hasEngine(engine.cfg())) {
-    h += `<div class="banner c-amber" data-a="settings" data-sec="ai">${ic("sparkles")}<div><b>Branche ChatGPT</b><br><span class="small">Pour que l'app lise et range tout toute seule.</span></div></div>`;
-  }
+  if (!ai.hasEngine(engine.cfg())) h += keyCard();
   if (s.gmailClientId) {
     const gs = engine.gmailState();
     const meta = store.get("gmail-meta");
@@ -176,7 +186,7 @@ function vHome({ all, s, tiles, alerts, docs }) {
     h += `<div class="section"><h2>Derniers ajouts</h2></div><div class="recent">` + recent.map((x) => {
       const isMail = x.type === "mail";
       const k = isMail ? { color: "gray", icon: "mail" } : kindOf(x);
-      const im = !isMail && isImg(x.thumb) ? `<img src="${x.thumb}" alt="">` : ic(k.icon);
+      const im = !isMail && isImg(x.thumb) ? `<img src="${x.thumb}" alt="">` : (isMail ? x.artisan || x.fromName : x.supplier) ? avatar(isMail ? x.artisan || x.fromName : x.supplier, x.lot, 56) : ic(k.icon);
       return `<div class="rc" data-a="${isMail ? "open-mail" : "open"}" data-id="${x.id}"><div class="im c-${k.color}">${im}</div><div class="l"><b>${esc(isMail ? x.artisan || x.fromName : nameOf(x))}</b><span class="muted">${isMail ? esc(x.summary || x.subject) : L.ttcOf(x) ? L.eur(L.ttcOf(x)) : esc(kindOf(x).label)}</span></div></div>`;
     }).join("") + `</div>`;
   }
@@ -186,41 +196,38 @@ function vHome({ all, s, tiles, alerts, docs }) {
 function tileHTML(t) {
   const d = t.d;
   const today = L.today();
-  const head = (sub, amount) => `<div class="head" data-a="${d.type === "mail" ? "open-mail" : "open"}" data-id="${d.id}">${thumbHTML(d)}<div class="t"><b>${esc(d.type === "mail" ? d.artisan || d.fromName || "Mail" : nameOf(d))}</b><span>${esc(sub)}</span></div>${amount ? `<div class="amount">${L.eur(amount)}</div>` : ""}</div>`;
+  const head = (sub, amount) => `<div class="head" data-a="${d.type === "mail" ? "open-mail" : "open"}" data-id="${d.id}">${whoAv(d)}<div class="t"><b>${esc(d.type === "mail" ? d.artisan || d.fromName || "Mail" : nameOf(d))}</b><span>${esc(sub)}</span></div>${amount ? `<div class="amount">${L.eur(amount)}</div>` : ""}</div>`;
   const sub = [kindOf(d).label, d.lot].filter(Boolean).join(" · ");
   const lotSelect = (attr) => `<select ${attr} aria-label="Lot"><option value="">Choisir le lot…</option>${t.lots.map((l) => `<option>${esc(l)}</option>`).join("")}</select>`;
   switch (t.kind) {
-    case "paid": return `<div class="tile">${head(d.title, L.ttcOf(d))}<div class="q">Payée ?</div><div class="acts">
-      <button class="ok" ${P(d.id, { status: "payee", paidDate: today })}>${ic("check")} Payée</button>
-      <button class="warn" ${P(d.id, { status: "a_payer" })}>${ic("clock")} À payer</button>
-      ${d.kind === "facture" ? `<button class="teal" ${P(d.id, { status: "reglee_direct", paidDate: today })}>${ic("cash")} Réglée direct</button>` : ""}</div></div>`;
+    case "paid": return `<div class="tile">${head(d.title, L.ttcOf(d))}<div class="q">Payée ?</div><div class="choices">
+      ${ch("payee", "circle-check", "Payée", P(d.id, { status: "payee", paidDate: today }))}
+      ${ch("a_payer", "clock", "À payer", P(d.id, { status: "a_payer" }))}
+      ${d.kind === "facture" ? ch("reglee_direct", "cash", "En direct", P(d.id, { status: "reglee_direct", paidDate: today })) : ""}</div></div>`;
     case "signed": {
       const nv = d.groupId ? " · nouvelle version" : "";
-      return `<div class="tile">${head(d.title + nv, L.ttcOf(d))}<div class="q">Devis signé ?</div><div class="acts">
-      <button class="ok" ${P(d.id, { status: "signe" })}>${ic("signature")} Signé</button>
-      <button class="warn" ${P(d.id, { status: "en_attente" })}>${ic("hourglass")} En attente</button>
-      <button class="danger" ${P(d.id, { status: "refuse" })}>${ic("x")} Refusé</button></div></div>`;
+      return `<div class="tile">${head(d.title + nv, L.ttcOf(d))}<div class="q">Devis signé ?</div><div class="choices">
+      ${ch("signe", "signature", "Signé", P(d.id, { status: "signe" }))}${ch("en_attente", "hourglass", "En attente", P(d.id, { status: "en_attente" }))}${ch("refuse", "x", "Refusé", P(d.id, { status: "refuse" }))}</div></div>`;
     }
     case "lot": return `<div class="tile">${head(d.title, L.ttcOf(d))}<div class="q">Quel lot ?</div><div class="acts">${lotSelect(`data-c="lot" data-id="${d.id}"`)}</div></div>`;
     case "mlot": return `<div class="tile">${head(d.summary || d.subject)}<div class="q">Ce mail concerne quel lot ?</div><div class="acts">${lotSelect(`data-c="mlot" data-id="${d.id}"`)}<button ${P(d.id, { lotAsked: true })}>Aucun</button></div></div>`;
     case "due": return `<div class="tile">${head(d.title, L.netOf(d))}<div class="q">À payer avant quand ?</div><div class="acts">
       <button ${P(d.id, { dueDate: today })}>Dès réception</button><button ${P(d.id, { dueDate: L.addDays(d.date || today, 30) })}>30 jours</button>
       <input type="date" data-c="due" data-id="${d.id}" aria-label="Date limite"></div></div>`;
-    case "deliv": return `<div class="tile">${head(d.title + (d.expectedDate ? " · prévu " + L.shortDate(d.expectedDate) : ""))}<div class="q">Colis reçu ?</div><div class="acts">
-      <button class="ok" ${P(d.id, { delivery: "livre", deliveredDate: today })}>${ic("check")} Reçu</button>
-      <button data-a="snooze" data-id="${d.id}" data-k="deliv" data-n="3">${ic("clock")} Pas encore</button></div></div>`;
-    case "ret": return `<div class="tile">${head(d.title)}<div class="q">${ic("arrow-back-up")} Retour possible 14 j après réception ?</div><div class="small muted" style="margin-top:-6px">Délai légal pour un achat en ligne, rien d'autre n'était indiqué.</div><div class="acts">
-      <button class="ok" ${P(d.id, { returnConfirmed: true })}>Oui</button><button ${P(d.id, { returnNone: true, returnConfirmed: true })}>Pas de retour</button><button data-a="edit" data-id="${d.id}">Autre délai</button></div></div>`;
+    case "deliv": return `<div class="tile">${head(d.title + (d.expectedDate ? " · prévu " + L.shortDate(d.expectedDate) : ""))}<div class="q">Colis reçu ?</div><div class="choices">
+      ${ch("payee", "package", "Reçu", P(d.id, { delivery: "livre", deliveredDate: today }))}${ch("a_payer", "clock", "Pas encore", `data-a="snooze" data-id="${d.id}" data-k="deliv" data-n="3"`)}</div></div>`;
+    case "ret": return `<div class="tile">${head(d.title)}<div class="q">${ic("arrow-back-up")} Retour possible 14 j après réception ?</div><div class="small muted" style="margin-top:-6px">Délai légal pour un achat en ligne, rien d'autre n'était indiqué.</div><div class="choices">
+      ${ch("payee", "check", "Oui", P(d.id, { returnConfirmed: true }))}${ch("refuse", "x", "Pas de retour", P(d.id, { returnNone: true, returnConfirmed: true }))}${ch("neutral", "pencil", "Autre délai", `data-a="edit" data-id="${d.id}"`)}</div></div>`;
     case "ask": return `<div class="tile">${head(d.title)}<div class="q">${ic("calendar-event")} ${esc(d.ask.text)}</div><div class="acts">
       <input type="date" id="ask_${d.id}" aria-label="Date"><button class="primary" data-a="askok" data-id="${d.id}">OK</button><button data-a="patch-ask" data-id="${d.id}">Ignorer</button></div></div>`;
-    case "moe": return `<div class="tile">${head(d.title, L.ttcOf(d))}<div class="q">${ic("building-community")} Elle tient compte des ${L.eur(t.sum)} réglés en direct ?</div><div class="acts">
-      <button class="ok" ${P(d.id, { moeChecked: true })}>Oui</button><button class="danger" ${P(d.id, { moeChecked: true, moeConflict: true })}>Non</button><button ${P(d.id, { moeChecked: true })}>Pas concerné</button></div></div>`;
-    case "link": return `<div class="tile">${head(d.title, L.ttcOf(d))}<div class="q">${ic("link")} Rattacher au devis « ${esc(t.devis.title)} » ?</div><div class="acts">
-      <button class="violet" ${P(d.id, { devisId: t.devis.id })}>Oui · ${L.eur(L.ttcOf(t.devis), 1)}</button><button ${P(d.id, { noDevisLink: true })}>Non</button></div></div>`;
-    case "payer": return `<div class="tile">${head(d.title + (d.paidDate ? " · payée le " + L.shortDate(d.paidDate) : ""), L.ttcOf(d))}<div class="q">Payée par qui ?</div><div class="acts wrap">
-      ${t.payers.map((p) => `<button class="teal" ${P(d.id, { paidBy: p })}>${esc(p)}</button>`).join("")}<button data-a="edit" data-id="${d.id}">Autre</button><button ${P(d.id, { payerAsked: true })}>${ic("x")}</button></div></div>`;
-    case "error": return `<div class="tile">${head(d.error || "Erreur")}<div class="q">${ic("alert-triangle")} Lecture impossible</div><div class="acts">
-      <button class="primary" data-a="retry" data-id="${d.id}">${ic("refresh")} Réessayer</button>${d.type === "doc" ? `<button data-a="edit" data-id="${d.id}">${ic("pencil")} Saisir</button>` : ""}<button data-a="del" data-id="${d.id}">${ic("trash")}</button></div></div>`;
+    case "moe": return `<div class="tile">${head(d.title, L.ttcOf(d))}<div class="q">${ic("building-community")} Elle tient compte des ${L.eur(t.sum)} réglés en direct ?</div><div class="choices">
+      ${ch("payee", "check", "Oui", P(d.id, { moeChecked: true }))}${ch("refuse", "x", "Non", P(d.id, { moeChecked: true, moeConflict: true }))}${ch("neutral", "minus", "Pas concerné", P(d.id, { moeChecked: true }))}</div></div>`;
+    case "link": return `<div class="tile">${head(d.title, L.ttcOf(d))}<div class="q">${ic("link")} C'est pour ce devis ?</div><div class="small muted" style="margin-top:-6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.devis.title)} · ${L.eur(L.ttcOf(t.devis), 1)}</div><div class="choices">
+      ${ch("violet", "link", "Oui", P(d.id, { devisId: t.devis.id }))}${ch("neutral", "x", "Non", P(d.id, { noDevisLink: true }))}</div></div>`;
+    case "payer": return `<div class="tile">${head(d.title + (d.paidDate ? " · payée le " + L.shortDate(d.paidDate) : ""), L.ttcOf(d))}<div class="q">Payée par qui ?</div><div class="people" style="margin-top:0">
+      ${t.payers.map((p) => `<button class="person" style="border:2px solid var(--line)" ${P(d.id, { paidBy: p })}>${avatar(p, "", 40, false)}<b>${esc(p)}</b></button>`).join("")}<button class="person" style="border:2px dashed var(--line)" data-a="edit" data-id="${d.id}"><span class="av" style="--s:40px"><span class="av-shop c-gray">${ic("plus")}</span></span><b>Autre</b></button></div></div>`;
+    case "error": return `<div class="tile">${head(d.error || "Erreur")}<div class="q">${ic("alert-triangle")} Lecture impossible</div><div class="choices">
+      ${ch("neutral", "refresh", "Réessayer", `data-a="retry" data-id="${d.id}"`)}${d.type === "doc" ? ch("violet", "pencil", "Saisir", `data-a="edit" data-id="${d.id}"`) : ""}${ch("refuse", "trash", "Supprimer", `data-a="del" data-id="${d.id}"`)}</div></div>`;
   }
   return "";
 }
@@ -247,15 +254,20 @@ function vDevis({ all, s, docs }) {
     if (!dv.length && !ml.length && !(lot && (ar.length || other.length))) continue;
     any = true;
     const unseen = ml.filter((m) => !m.seen).length;
-    h += `<div class="lothead"><span>${esc(lot || "Sans lot")}</span><button class="pill c-gray" data-a="lot" data-lot="${esc(lot)}">${ml.length ? `${ic("mail")} ${ml.length}${unseen ? ` · ${unseen} nouv.` : ""}` : "Détails"} ${ic("chevron-right")}</button></div><div class="list">`;
+    const lb = B.lots.find((x) => x.lot === (lot || "Divers"));
+    const people = [...new Set([...dv.map((d) => d.supplier), ...ar.map((x) => x.name)].filter(Boolean))].slice(0, 3);
+    const signedSum = dv.filter((d) => d.status === "signe").reduce((t, d) => t + L.ttcOf(d), 0);
+    const paidPct = lb && Math.max(lb.devis, lb.spent) ? Math.min(100, Math.round((lb.paid / Math.max(lb.devis, lb.spent)) * 100)) : 0;
+    const col = lotColor(lot || "Divers");
+    h += `<div class="lotcard"><div class="lothd" data-a="lot" data-lot="${esc(lot)}"><span class="li c-${col}">${lotVisual(lot)}</span><div class="lt"><b>${esc(lot || "Sans lot")}</b><span>${signedSum ? L.eur(signedSum, 1) + " signés" : "pas de devis signé"}${ml.length ? ` · ${ml.length} mail${ml.length > 1 ? "s" : ""}${unseen ? ` (${unseen} nouv.)` : ""}` : ""}</span></div><span class="faces">${people.map((n) => avatar(n, lot, 30, false)).join("")}</span>${ic("chevron-right")}</div>`;
+    if (lb && (lb.devis || lb.spent)) h += `<div class="lotbar bar"><div class="bl"><span class="muted">Payé ${L.eur(lb.paid, 1)}</span><span class="muted">${paidPct} %</span></div><div class="track"><div class="fill" style="width:${paidPct}%;background:var(--green)"></div></div></div>`;
     for (const d of dv) {
       const pr = B.devisProgress[d.id] || { ratio: 0, over: 0 };
       const vs = d.groupId ? L.versionsOf(d, all).length : 1;
       const pct = Math.min(100, Math.round(pr.ratio * 100));
-      h += `<div class="dv" data-a="open" data-id="${d.id}"><div class="h">${thumbHTML(d)}<div class="t"><b>${esc(nameOf(d))}</b><span>${esc(d.title)}${vs > 1 ? ` · v${vs}` : ""}${d.estimate != null && L.ttcOf(d) && Math.abs(d.estimate - L.ttcOf(d)) > 1 ? ` · estimé ${L.eur(d.estimate, 1)}` : ""}</span></div><div class="r" style="text-align:right"><div class="amount">${d.ttc != null || d.ht != null ? L.eur(L.ttcOf(d), 1) : "—"}</div>${statusPill(d)}</div></div>
-        ${d.status === "signe" ? `<div class="bar prog"><div class="bl"><span class="muted">Facturé ${L.eur(pr.invoiced, 1)}</span><span style="color:var(--${pr.over > 1 ? "red" : "muted"})">${pr.over > 1 ? signed(pr.over) : pct + " %"}</span></div><div class="track"><div class="fill" style="width:${pct}%;background:var(--${pr.over > 1 ? "red" : "violet"})"></div></div></div>` : ""}</div>`;
+      h += `<div class="dv" data-a="open" data-id="${d.id}"><div class="h">${whoAv(d, 40)}<div class="t"><b>${esc(nameOf(d))}</b><span>${esc(d.title)}${vs > 1 ? ` · ${vs} versions` : ""}</span></div><div class="r" style="text-align:right"><div class="amount">${d.ttc != null || d.ht != null ? L.eur(L.ttcOf(d), 1) : "—"}</div>${statusPill(d)}</div></div>
+        ${d.status === "signe" && L.ttcOf(d) ? `<div class="bar prog"><div class="bl"><span class="muted">Facturé ${L.eur(pr.invoiced, 1)}</span><span style="color:var(--${pr.over > 1 ? "red" : "muted"});font-weight:${pr.over > 1 ? 700 : 400}">${pr.over > 1 ? signed(pr.over) : pct + " %"}</span></div><div class="track"><div class="fill" style="width:${pct}%;background:var(--${pr.over > 1 ? "red" : "violet"})"></div></div></div>` : ""}</div>`;
     }
-    if (!dv.length) h += `<div class="row" data-a="lot" data-lot="${esc(lot)}"><div class="thumb c-gray">${ic("hammer")}</div><div class="t"><b>${ar.map((a) => esc(a.name)).join(", ") || "Pas encore de devis"}</b><span>${ml.length} mail${ml.length > 1 ? "s" : ""} · ${other.length} document${other.length > 1 ? "s" : ""}</span></div>${ic("chevron-right")}</div>`;
     h += `</div>`;
   }
   if (!any) h += empty("file-text", "Pas encore de devis", "Dépose un devis sur l'accueil, il apparaîtra ici dans son lot.");
@@ -283,7 +295,7 @@ function vFactures({ all, s, docs }) {
       const due = d.dueDate && !L.isPaid(d) ? `${L.daysUntil(d.dueDate) < 0 ? "en retard · " : ""}avant le ${L.shortDate(d.dueDate)}` : d.paidDate && L.isPaid(d) ? `payée le ${L.shortDate(d.paidDate)}` : L.shortDate(d.date);
       const chk = d.status === "reglee_direct" ? "check direct" : L.isPaid(d) ? "check on" : "check";
       const next = L.isPaid(d) ? { status: "a_payer" } : { status: "payee", paidDate: L.today() };
-      return `<div class="row"><button class="${chk}" ${P(d.id, next)} aria-label="${L.isPaid(d) ? "Marquer à payer" : "Marquer payée"}">${ic("check")}</button><div class="t" data-a="open" data-id="${d.id}"><b>${esc(nameOf(d))}</b><span>${esc([d.lot, due].filter(Boolean).join(" · "))}</span></div><div class="r" data-a="open" data-id="${d.id}"><div class="amount">${L.eur(L.isPaid(d) ? L.ttcOf(d) : L.netOf(d))}</div>${statusPill(d)}</div></div>`;
+      return `<div class="row"><button class="${chk}" ${P(d.id, next)} aria-label="${L.isPaid(d) ? "Marquer à payer" : "Marquer payée"}">${ic("check")}</button><span data-a="open" data-id="${d.id}">${whoAv(d, 36)}</span><div class="t" data-a="open" data-id="${d.id}"><b>${esc(nameOf(d))}</b><span>${esc([d.lot, due].filter(Boolean).join(" · "))}</span></div><div class="r" data-a="open" data-id="${d.id}"><div class="amount">${L.eur(L.isPaid(d) ? L.ttcOf(d) : L.netOf(d))}</div>${statusPill(d)}</div></div>`;
     }).join("") + `</div>`;
   } else h += empty("receipt", f === "todo" ? "Rien à payer" : "Aucune facture", f === "todo" ? "Tout est réglé." : "Dépose tes factures sur l'accueil.");
   h += `<div class="addrow"><button class="btn" data-a="new" data-kind="paiement">${ic("cash")} Paiement direct</button><button class="btn" data-a="new" data-kind="facture">${ic("plus")} Facture</button></div>`;
@@ -421,20 +433,20 @@ function docBody({ id }) {
   const B = L.computeBudget(all, engine.settings());
   const thumb = isImg(d.thumb) ? `<img src="${d.thumb}" alt="Aperçu">` : ic(k.icon);
   let h = `<div class="hero"><div class="thumb c-${k.color}" ${d.files?.length || d.text || d.mailId ? `data-a="preview" data-id="${d.id}"` : ""}>${thumb}</div><div class="ht"><div style="display:flex;gap:6px;flex-wrap:wrap">${pill(k.label, k.color)}${statusPill(d)}${d.origin === "excel" ? pill("tableau Excel", "gray") : ""}</div>
-    ${L.ttcOf(d) ? `<span class="amount">${L.eur(L.ttcOf(d))}</span>` : ""}<b>${esc(d.supplier || "")}</b><div class="muted small">${esc(d.title || "")}</div></div></div>`;
+    ${L.ttcOf(d) ? `<span class="amount">${L.eur(L.ttcOf(d))}</span>` : ""}${d.supplier ? `<div class="who">${avatar(d.supplier, d.lot, 28, false)}<b>${esc(d.supplier)}</b></div>` : ""}<div class="muted small">${esc(d.title || "")}</div></div></div>`;
   if (d.analysis === "pending" || d.analysis === "running") h += `<div class="banner c-violet">${ic("loader-2", "spin")} ChatGPT lit le document…</div>`;
   if (d.analysis === "waiting") h += `<div class="banner c-amber" data-a="settings" data-sec="ai">${ic("sparkles")} En attente : branche ChatGPT dans les réglages.</div>`;
   if (vs.length > 1) {
-    h += `<div class="section"><h2>Versions</h2><button class="btn" style="flex:none;background:var(--violet-bg);color:var(--violet-ink)" data-a="compare" data-id="${d.id}">${ic("copy")} Comparer</button></div><div class="chips" style="margin-top:0">` +
-      vs.map((v, i) => `<button class="chip" style="${v.id === d.id ? "outline:2px solid var(--ink)" : ""}" data-a="open" data-id="${v.id}"><span class="ic c-violet">v${i + 1}</span><span style="text-align:left">${esc(L.shortDate(v.date) || "sans date")}<br><small class="muted">${L.eur(L.ttcOf(v))}</small></span>${v.id === cur.id ? pill("en cours", "green") : ""}</button>`).join("") + `</div>`;
+    h += `<div class="section"><h2>Versions</h2><button class="btn" style="flex:none;background:var(--violet-bg);color:var(--violet-ink)" data-a="compare" data-id="${d.id}">${ic("copy")} Comparer</button></div><div class="vchips">` +
+      vs.map((v, i) => `<button class="chip ${v.id === d.id ? "cur" : ""}" data-a="open" data-id="${v.id}"><b>v${i + 1}${v.id === cur.id ? " · en cours" : ""}</b><small>${esc(L.shortDate(v.date) || "sans date")}</small><small>${L.eur(L.ttcOf(v), 1)}</small></button>`).join("") + `</div>`;
     if (d.id !== cur.id) h += `<div class="banner c-amber" style="cursor:default">${ic("info-circle")}<div style="flex:1">Ancienne version, elle ne compte pas dans le budget.</div><button class="btn" style="flex:none" data-a="make-current" data-id="${d.id}">En faire la version en cours</button></div>`;
   }
-  const sel = (v) => (d.status === v ? "primary" : "");
-  if (L.SPEND.includes(d.kind)) h += `<div class="acts" style="margin-top:14px"><button class="${sel("payee") || "ok"}" ${P(d.id, { status: "payee", paidDate: d.paidDate || L.today() })}>${ic("check")} Payée</button><button class="${sel("a_payer") || "warn"}" ${P(d.id, { status: "a_payer" })}>${ic("clock")} À payer</button><button class="${sel("reglee_direct") || "teal"}" ${P(d.id, { status: "reglee_direct", paidDate: d.paidDate || L.today() })}>${ic("cash")} Direct</button></div>`;
-  if (d.kind === "devis") h += `<div class="acts" style="margin-top:14px"><button class="${sel("signe") || "ok"}" ${P(d.id, { status: "signe" })}>${ic("signature")} Signé</button><button class="${sel("en_attente") || "warn"}" ${P(d.id, { status: "en_attente" })}>En attente</button><button class="${sel("refuse") || "danger"}" ${P(d.id, { status: "refuse" })}>Refusé</button></div>`;
+  const on = (v) => d.status === v;
+  if (L.SPEND.includes(d.kind)) h += `<div class="choices" style="margin-top:14px">${ch("payee", "circle-check", "Payée", P(d.id, { status: "payee", paidDate: d.paidDate || L.today() }), on("payee"))}${ch("a_payer", "clock", "À payer", P(d.id, { status: "a_payer" }), on("a_payer") || on("inconnu"))}${ch("reglee_direct", "cash", "En direct", P(d.id, { status: "reglee_direct", paidDate: d.paidDate || L.today() }), on("reglee_direct"))}</div>`;
+  if (d.kind === "devis") h += `<div class="choices" style="margin-top:14px">${ch("signe", "signature", "Signé", P(d.id, { status: "signe" }), on("signe"))}${ch("en_attente", "hourglass", "En attente", P(d.id, { status: "en_attente" }), on("en_attente"))}${ch("refuse", "x", "Refusé", P(d.id, { status: "refuse" }), on("refuse"))}</div>`;
   if (d.kind === "commande") {
     const url = L.trackingUrl(d);
-    h += `<div class="acts" style="margin-top:8px">${d.delivery === "livre" ? `<button ${P(d.id, { delivery: "a_livrer", deliveredDate: null })}>Pas encore reçu</button>` : `<button class="ok" ${P(d.id, { delivery: "livre", deliveredDate: L.today() })}>${ic("check")} Reçu</button>`}${url && d.trackingNumber ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${ic("truck-delivery")} Suivre</a>` : ""}</div>`;
+    h += `<div class="choices" style="margin-top:8px">${ch("payee", "package", "Reçu", P(d.id, { delivery: "livre", deliveredDate: d.deliveredDate || L.today() }), d.delivery === "livre")}${ch("a_payer", "truck-delivery", "En route", P(d.id, { delivery: "a_livrer", deliveredDate: null }), d.delivery !== "livre")}${url && d.trackingNumber ? `<a class="ch st-neutral" href="${esc(url)}" target="_blank" rel="noopener">${ic("external-link")}<span>Suivre</span></a>` : ""}</div>`;
   }
   const r = L.returnInfo(d);
   const lotPct = B.devisProgress[d.id];
@@ -442,7 +454,7 @@ function docBody({ id }) {
   h += `<div class="facts">` +
     fact("hammer", "Lot", d.lot || "à choisir") + fact("file-description", "N°", d.number) + fact("calendar", "Date", L.shortDate(d.date)) +
     fact("calendar-due", "À payer avant", !L.isPaid(d) ? L.shortDate(d.dueDate) : "") + fact("circle-check", "Payée le", L.isPaid(d) ? L.shortDate(d.paidDate) : "") + fact("user", "Payée par", L.isPaid(d) ? d.paidBy : "") +
-    fact("chart-bar", "Estimatif", d.estimate != null ? L.eur(d.estimate) + (L.ttcOf(d) ? ` (${L.signedEur(L.ttcOf(d) - d.estimate)})` : "") : "") +
+    fact("chart-bar", d.estimate != null && L.ttcOf(d) && Math.abs(L.ttcOf(d) - d.estimate) > 1 ? `Estimatif (${L.signedEur(L.ttcOf(d) - d.estimate)})` : "Estimatif", d.estimate != null ? L.eur(d.estimate, 1) : "") +
     fact("coin-euro", "HT", d.ht != null ? L.eur(d.ht) : "") + fact("percentage", "TVA", L.tvaOf(d) ? L.eur(L.tvaOf(d)) : "") + fact("shield-check", "Retenue de garantie", d.retenue ? L.eur(d.retenue) : "") +
     fact("link", "Devis lié", devis && !devis.deleted ? devis.title : "") + fact("receipt", "Facturé sur ce devis", d.kind === "devis" && lotPct ? `${L.eur(lotPct.invoiced, 1)} (${Math.round(lotPct.ratio * 100)} %)` : "") +
     fact("package", "Commande n°", d.orderNumber) + fact("truck-delivery", "Suivi", d.trackingNumber ? `${L.carrierOf(d.trackingNumber, d.carrier).name} ${d.trackingNumber}` : "") +
@@ -526,7 +538,7 @@ function compareBody(sh) {
 
 // --- mails ---
 function mailRow(m) {
-  return `<div class="row" data-a="open-mail" data-id="${m.id}"><div class="thumb ${m.seen ? "c-gray" : "c-blue"}" style="width:40px;height:40px;font-size:19px;border-radius:12px">${ic(m.attachments?.length ? "file-description" : "mail")}</div><div class="t"><b style="${m.seen ? "font-weight:500" : ""}">${esc(m.summary || m.subject)}</b><span>${esc([m.artisan || m.fromName, when(m.date)].filter(Boolean).join(" · "))}</span></div>${ic("chevron-right")}</div>`;
+  return `<div class="row" data-a="open-mail" data-id="${m.id}">${avatar(m.artisan || m.fromName || m.fromEmail, m.lot, 40, false)}<div class="t"><b style="${m.seen ? "font-weight:500" : ""}">${esc(m.summary || m.subject)}</b><span>${esc([m.artisan || m.fromName, when(m.date)].filter(Boolean).join(" · "))}</span></div>${ic("chevron-right")}</div>`;
 }
 function openMail(id) {
   const m = store.get(id);
@@ -537,7 +549,7 @@ function openMail(id) {
 function mailBody({ id }) {
   const m = store.get(id);
   const lots = engine.settings().lots;
-  let h = `<div class="hero"><div class="thumb c-blue" style="width:64px;height:64px">${ic("mail")}</div><div class="ht"><b>${esc(m.artisan || m.fromName || m.fromEmail || "")}</b><div class="muted small">${esc(m.fromEmail || "")} · ${esc(when(m.date))}</div></div></div>`;
+  let h = `<div class="hero">${avatar(m.artisan || m.fromName || m.fromEmail, m.lot, 64)}<div class="ht" style="min-width:0"><b>${esc(m.artisan || m.fromName || m.fromEmail || "")}</b><div class="muted small">${esc(m.fromEmail || "")} · ${esc(when(m.date))}</div></div></div>`;
   h += `<div style="font-family:var(--round);font-size:21px;font-weight:700;margin:16px 0 6px">${esc(m.summary || m.subject)}</div><div class="muted small">${esc(m.subject || "")}</div>`;
   if (m.analysis === "pending" || m.analysis === "running") h += `<div class="banner c-violet">${ic("loader-2", "spin")} ChatGPT lit le mail et ses pièces jointes…</div>`;
   if (m.analysis === "error") h += `<div class="banner c-red" data-a="retry" data-id="${m.id}">${ic("alert-triangle")} ${esc(m.error || "Erreur")} · toucher pour réessayer</div>`;
@@ -550,7 +562,7 @@ function mailBody({ id }) {
   return h;
 }
 function docRow(d) {
-  return `<div class="row" data-a="open" data-id="${d.id}">${thumbHTML(d)}<div class="t"><b>${esc(nameOf(d))}</b><span>${esc([kindOf(d).label, d.title].filter(Boolean).join(" · "))}</span></div><div class="r">${L.ttcOf(d) ? `<div class="amount" style="font-size:15px">${L.eur(L.ttcOf(d))}</div>` : ""}${statusPill(d)}</div></div>`;
+  return `<div class="row" data-a="open" data-id="${d.id}">${whoAv(d, 40)}<div class="t"><b>${esc(nameOf(d))}</b><span>${esc([kindOf(d).label, d.title].filter(Boolean).join(" · "))}</span></div><div class="r">${L.ttcOf(d) ? `<div class="amount" style="font-size:15px">${L.eur(L.ttcOf(d))}</div>` : ""}${statusPill(d)}</div></div>`;
 }
 function openMails() {
   const list = store.live("mail").filter((m) => m.relevant).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
@@ -569,7 +581,7 @@ function lotBody({ lot }) {
   const lb = B.lots.find((x) => x.lot === (lot || "Divers"));
   let h = "";
   if (lb) h += `<div class="grid2"><div class="metric"><div class="mi c-violet">${ic("signature")}</div><b>${L.eur(lb.devis, 1)}</b><span>devis signés</span></div><div class="metric"><div class="mi c-green">${ic("circle-check")}</div><b>${L.eur(lb.paid, 1)}</b><span>payé sur ${L.eur(lb.spent, 1)}</span></div></div>`;
-  if (artisans.length) h += `<div class="chips">${artisans.map((a) => `<span class="chip">${ic(a.isMoe ? "building-community" : "tool")} ${esc(a.name)}</span>`).join("")}</div>`;
+  if (artisans.length) h += `<div class="people">${artisans.map((a) => `<div class="person">${avatar(a.name, lot, 48)}<b>${esc(a.name)}</b>${a.emails?.length ? `<span>${a.emails.length} adresse${a.emails.length > 1 ? "s" : ""}</span>` : ""}</div>`).join("")}</div>`;
   const dv = docs.filter((d) => d.kind === "devis"), sp = docs.filter((d) => L.SPEND.includes(d.kind)), ot = docs.filter((d) => !L.SPEND.includes(d.kind) && d.kind !== "devis");
   if (dv.length) h += `<div class="section"><h2>Devis</h2></div><div class="list">${dv.map(docRow).join("")}</div>`;
   if (sp.length) h += `<div class="section"><h2>Factures et achats</h2></div><div class="list">${sp.map(docRow).join("")}</div>`;
@@ -749,6 +761,7 @@ function openSettings(sec) {
       <div class="small muted">${st.email ? `Connecté : ${esc(st.email)} · ${st.state === "error" ? "erreur : " + esc(st.lastError) : "synchronisé"}` : st.configured ? "Pas encore connecté." : "Pour retrouver les mêmes données sur tous vos appareils."}</div>
       ${FIELD("Adresse du projet Supabase", inp("sbUrl", l.sbUrl, "url", 'placeholder="https://xxxx.supabase.co"'))}
       ${FIELD("Clé publique (anon)", inp("sbKey", l.sbKey, "password", 'autocomplete="off"'))}
+      ${l.sbUrl && l.sbKey ? `<button type="button" class="btn" data-a="config-link">${ic("link")} Lien pour un autre appareil</button>` : ""}
       ${st.email ? `<div class="acts"><button type="button" data-a="sync-now">${ic("refresh")} Synchroniser</button><button type="button" data-a="logout">${ic("logout")} Déconnexion</button></div>` :
         `<div class="frow">${FIELD("E-mail", inp("sbEmail", l.sbEmail, "email", 'autocomplete="username"'))}${FIELD("Mot de passe", `<input name="sbPass" type="password" autocomplete="current-password">`)}</div><button type="button" class="btn primary" data-a="login">${ic("lock")} Se connecter</button>`}</div>
     <div class="box" id="sec-gmail"><h4>${ic("mail")} Gmail</h4>
@@ -760,6 +773,7 @@ function openSettings(sec) {
     <div class="box"><h4>${ic("hammer")} Lots</h4>${FIELD("Un lot par ligne", `<textarea name="lots" style="min-height:220px">${esc(s.lots.join("\n"))}</textarea>`)}</div>
     <button class="btn primary" type="submit" style="padding:14px">${ic("check")} Enregistrer</button>
     <div class="box"><h4>${ic("folder")} Données</h4>
+      <button type="button" class="btn" data-a="setup">${ic("sparkles")} Relancer la mise en route</button>
       <div class="acts"><button type="button" data-a="pick-sheet">${ic("file-invoice")} Importer Excel</button><button type="button" data-a="export">${ic("download")} Sauvegarde</button><button type="button" data-a="import">${ic("upload")} Restaurer</button></div>
       <div class="acts">${hasDemo() ? `<button type="button" data-a="demo-off">${ic("trash")} Retirer l'exemple</button>` : `<button type="button" data-a="demo">${ic("eye")} Charger l'exemple</button>`}<button type="button" class="danger" data-a="reset">${ic("trash")} Tout effacer ici</button></div></div>
   </form>`;
@@ -950,6 +964,7 @@ $("#jsonIn").addEventListener("change", async (e) => {
       await store.putMany(data.items);
       closeSheet();
       toast(`${data.items.length} éléments et ${n} fichiers importés`, "upload");
+      afterImport();
       return;
     }
     data = JSON.parse(await f.text());
@@ -957,6 +972,7 @@ $("#jsonIn").addEventListener("change", async (e) => {
     await store.putMany(data.items);
     closeSheet();
     toast(`${data.items.length} éléments restaurés`, "upload");
+    afterImport();
   } catch (err) { toast(err.message, "alert-triangle"); }
 });
 let dragDepth = 0;
@@ -977,6 +993,201 @@ window.addEventListener("paste", (e) => {
   if (files.length) handleFiles(files);
 });
 
+// ---------- mise en route pas à pas ----------
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const KEY_HOWTO = `<div class="howto">
+  <div><b class="n">1</b><span>Ouvre <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com/api-keys</a> et connecte-toi (ou crée un compte).</span></div>
+  <div><b class="n">2</b><span>Touche « Create new secret key », puis copie la clé (elle commence par sk-).</span></div>
+  <div><b class="n">3</b><span>Dans « Billing », ajoute quelques euros de crédit : chaque document coûte environ 1 centime.</span></div></div>`;
+
+function keyCard() {
+  return `<div class="card keycard" style="margin-top:12px"><div class="q">${ic("sparkles")} Branche ChatGPT</div>
+    <div class="small muted" style="margin:6px 0 10px">Colle ta clé ici : l'app pourra lire et ranger tes documents toute seule.</div>
+    <div class="acts"><input type="password" id="homeKey" placeholder="sk-…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Clé OpenAI"><button class="primary" data-a="home-key">Valider</button></div>
+    <div class="msg" id="homeKeyMsg"></div>
+    <details><summary class="small" style="cursor:pointer;font-weight:600">Où trouver ma clé ?</summary>${KEY_HOWTO}</details></div>`;
+}
+
+function setupSteps() {
+  const l = store.local(), s = engine.settings();
+  const steps = ["hello"];
+  if (l.sbUrl && l.sbKey) steps.push("sync");
+  steps.push("data", "ai");
+  if (s.gmailClientId) steps.push("gmail");
+  if (isIOS && !standalone()) steps.push("homescreen");
+  steps.push("done");
+  return steps;
+}
+function stepDone(step) {
+  const l = store.local();
+  if ((l.setupSkipped || []).includes(step)) return true;
+  if (step === "hello") return !!l.prenom;
+  if (step === "sync") return sync.isOn();
+  if (step === "data") return L.currentDocs(store.all()).length > 0;
+  if (step === "ai") return ai.hasEngine(engine.cfg());
+  if (step === "gmail") return gmail.everConnected();
+  if (step === "homescreen") return standalone();
+  return false;
+}
+const firstStep = () => setupSteps().find((x) => !stepDone(x)) || "done";
+
+function openSetup(step) {
+  const steps = setupSteps();
+  if (!step || !steps.includes(step)) step = firstStep();
+  const i = steps.indexOf(step);
+  const next = steps.slice(i + 1).find((x) => !stepDone(x) || x === "done") || "done";
+  const dots = `<div class="sdots" aria-label="Étape ${i + 1} sur ${steps.length}">${steps.map((x, k) => `<i class="${k === i ? "on" : k < i || stepDone(x) ? "ok" : ""}"></i>`).join("")}</div>`;
+  const skip = step !== "hello" && step !== "done" ? `<button class="skip" data-a="setup-skip" data-step="${step}" data-next="${next}">Passer cette étape</button>` : "";
+  openSheet("Mise en route", `${dots}<div class="step">${setupBody(step, next)}${skip}</div>`, { type: "setup", step, next }, (ov) => {
+    const inp = ov.querySelector(".step input");
+    if (inp && !touch) setTimeout(() => inp.focus(), 250);
+    ov.querySelectorAll(".step input").forEach((x) => x.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ov.querySelector(".step [data-enter]")?.click(); } }));
+  });
+}
+
+function setupBody(step, next) {
+  const l = store.local(), s = engine.settings();
+  const big = (icon, color) => `<div class="big c-${color}">${ic(icon)}</div>`;
+  const cont = (label = "Continuer") => `<button class="btn primary wide" data-a="setup-go" data-step="${next}">${esc(label)} ${ic("arrow-right")}</button>`;
+  switch (step) {
+    case "hello":
+      return `${big("sparkles", "violet")}<h4>Bienvenue dans Tête libre</h4>
+        <p>Je vais t'aider à tout mettre en place, étape par étape. Tu peux passer ce que tu veux et y revenir dans les réglages.</p>
+        <div class="field"><label>Ton prénom</label><input id="setName" value="${esc(l.prenom || "")}" placeholder="Floriane" autocomplete="given-name"></div>
+        <button class="btn primary wide" data-a="setup-name" data-enter data-next="${next}">C'est parti ${ic("arrow-right")}</button>`;
+    case "sync":
+      if (sync.isOn()) return `${big("cloud", "teal")}<h4>Tu es connectée</h4><p>${esc(sync.status().email || "")} : tes données sont les mêmes sur tous tes appareils.</p>${cont()}`;
+      return `${big("cloud", "teal")}<h4>Retrouver tes données partout</h4>
+        <p>Connecte-toi avec le compte créé pour toi : le chantier sera le même sur ton téléphone et ton ordinateur.</p>
+        <div class="field"><label>E-mail</label><input id="setEmail" type="email" value="${esc(l.sbEmail || "")}" autocomplete="username" autocapitalize="off"></div>
+        <div class="field"><label>Mot de passe</label><input id="setPass" type="password" autocomplete="current-password"></div>
+        <div class="msg" id="setMsg"></div>
+        <button class="btn primary wide" data-a="setup-login" data-enter data-next="${next}">${ic("lock")} Se connecter</button>`;
+    case "data": {
+      const n = L.currentDocs(store.all()).length;
+      if (n) return `${big("folder", "blue")}<h4>Ton chantier est là</h4><p>${n} documents sont déjà rangés par lot.</p>${cont()}`;
+      return `${big("folder", "blue")}<h4>Ton chantier</h4>
+        <p>Si on t'a préparé le fichier « Tete libre - donnees du chantier.zip », charge-le : tous tes devis, factures et paiements arrivent d'un coup.</p>
+        <button class="btn primary wide" data-a="setup-pkg" data-next="${next}">${ic("upload")} Charger le fichier du chantier</button>
+        <div class="acts" style="width:100%"><button data-a="setup-demo" data-next="${next}">${ic("eye")} Voir un exemple</button><button data-a="setup-go" data-step="${next}">Commencer vide</button></div>`;
+    }
+    case "ai":
+      if (ai.hasEngine(engine.cfg()) && !ui.setupKeyEdit) return `${big("sparkles", "green")}<h4>ChatGPT est branché</h4><p>Il lira tes documents et tes mails pour les ranger.</p>${cont()}`;
+      return `${big("sparkles", "amber")}<h4>Brancher ChatGPT</h4>
+        <p>C'est lui qui lit tes documents. Il lui faut une clé : un long code qui commence par sk-.</p>
+        ${KEY_HOWTO}
+        <div class="field"><label>Ta clé</label><input id="setKey" type="password" placeholder="sk-…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+        <div class="msg" id="setMsg"></div>
+        <button class="btn primary wide" data-a="setup-key" data-enter data-next="${next}">${ic("check")} Vérifier et enregistrer</button>
+        ${sync.isOn() ? `<button class="btn wide" data-a="setup-key-server" data-next="${next}">Utiliser la clé enregistrée sur le serveur</button>` : ""}`;
+    case "gmail":
+      if (gmail.connected()) return `${big("mail", "green")}<h4>Gmail est connecté</h4><p>L'app peut maintenant relever les mails du chantier, les ranger par artisan et les résumer.</p>
+        <button class="btn primary wide" data-a="setup-gmail-sync" data-next="${next}">${ic("refresh")} Relever mes mails maintenant</button>${cont("Plus tard")}`;
+      return `${big("mail", "blue")}<h4>Connecter ta boîte Gmail</h4>
+        <p>L'app lira les mails du chantier, sans pouvoir en envoyer ni en supprimer. Google va te demander ton accord : s'il indique « application non validée », touche « Continuer ».</p>
+        <div class="msg" id="setMsg"></div>
+        <button class="btn primary wide" data-a="setup-gmail" data-next="${next}">${ic("mail")} Connecter Gmail</button>`;
+    case "homescreen":
+      return `${big("home", "coral")}<h4>Mettre l'app sur ton écran d'accueil</h4>
+        <p>Elle s'ouvrira comme une vraie application, en plein écran.</p>
+        <div class="howto">
+          <div><b class="n">1</b><span>Touche le bouton Partager ${ic("upload")} en bas de Safari.</span></div>
+          <div><b class="n">2</b><span>Fais défiler et choisis « Sur l'écran d'accueil ».</span></div>
+          <div><b class="n">3</b><span>Ensuite, ouvre Tête libre depuis sa nouvelle icône.</span></div></div>${cont("C'est fait")}`;
+    default: {
+      const row = (ok, label, todo) => `<div><b class="n" style="background:var(--${ok ? "green" : "line"})">${ok ? ic("check") : ""}</b><span>${esc(ok ? label : todo)}</span></div>`;
+      return `${big("circle-check", "green")}<h4>Tout est prêt${l.prenom ? ", " + esc(l.prenom) : ""}</h4>
+        <p>Dépose tes documents dans la boîte : l'app range tout et te pose ses questions en tuiles sur l'accueil.</p>
+        <div class="howto">${row(ai.hasEngine(engine.cfg()), "ChatGPT branché", "ChatGPT pas encore branché")}${s.gmailClientId ? row(gmail.everConnected(), "Gmail connecté", "Gmail pas encore connecté") : ""}${l.sbUrl ? row(sync.isOn(), "Données partagées entre appareils", "Partage pas encore activé") : ""}${row(L.currentDocs(store.all()).length > 0, "Chantier chargé", "Chantier vide pour l'instant")}</div>
+        <button class="btn primary wide" data-a="setup-finish">${ic("check")} C'est parti</button>`;
+    }
+  }
+}
+function setMsg(text, ok) {
+  const m = document.getElementById("setMsg") || document.getElementById("homeKeyMsg");
+  if (m) { m.textContent = text; m.className = "msg " + (ok ? "ok" : "err"); }
+}
+function afterImport() {
+  if (ui.setupAfterImport) { const n = ui.setupAfterImport; ui.setupAfterImport = null; openSetup(n); }
+}
+async function checkKey(key, btn) {
+  key = (key || "").replace(/\s+/g, "");
+  if (!key) { setMsg("Colle d'abord ta clé.", false); return false; }
+  if (!/^sk-/.test(key)) { setMsg("Une clé OpenAI commence par sk-. Vérifie que tu as copié toute la clé.", false); return false; }
+  const label = btn.innerHTML;
+  btn.innerHTML = `${ic("loader-2", "spin")} Vérification…`;
+  btn.disabled = true;
+  try {
+    await ai.testKey({ key });
+    store.saveLocal({ openaiKey: key });
+    setMsg("Clé valide, ChatGPT est branché.", true);
+    engine.retryWaiting().then((n) => { if (n) toast(`${n} document${n > 1 ? "s" : ""} en cours de lecture`, "sparkles"); });
+    return true;
+  } catch (e) {
+    setMsg(e.message === "NO_KEY" ? "Clé manquante." : e.message, false);
+    return false;
+  } finally { btn.innerHTML = label; btn.disabled = false; }
+}
+function configLink() {
+  const l = store.local();
+  const raw = btoa(unescape(encodeURIComponent(JSON.stringify({ u: l.sbUrl, k: l.sbKey })))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `${location.origin}${location.pathname}#config=${raw}`;
+}
+function readConfigLink() {
+  const m = /^#config=([A-Za-z0-9_-]+)/.exec(location.hash);
+  if (!m) return false;
+  try {
+    let b = m[1].replace(/-/g, "+").replace(/_/g, "/");
+    while (b.length % 4) b += "=";
+    const c = JSON.parse(decodeURIComponent(escape(atob(b))));
+    if (c.u && c.k && /^https:\/\//.test(c.u)) store.saveLocal({ sbUrl: c.u, sbKey: c.k });
+  } catch { /* lien abîmé : ignoré */ }
+  history.replaceState(null, "", location.pathname + location.search);
+  return true;
+}
+Object.assign(actions, {
+  setup: () => openSetup(null),
+  "setup-go": (el) => openSetup(el.dataset.step),
+  "setup-skip": (el) => { const l = store.local(); store.saveLocal({ setupSkipped: [...new Set([...(l.setupSkipped || []), el.dataset.step])] }); openSetup(el.dataset.next); },
+  "setup-name": (el) => { const v = ($("#setName")?.value || "").trim(); if (v) store.saveLocal({ prenom: v }); else { const l = store.local(); store.saveLocal({ setupSkipped: [...new Set([...(l.setupSkipped || []), "hello"])] }); } openSetup(el.dataset.next); },
+  "setup-login": async (el) => {
+    const email = ($("#setEmail")?.value || "").trim(), pass = $("#setPass")?.value || "";
+    if (!email || !pass) return setMsg("Renseigne ton e-mail et ton mot de passe.", false);
+    el.disabled = true;
+    try {
+      if (!sync.status().configured) await sync.init(store.local());
+      await sync.login(email, pass);
+      store.saveLocal({ sbEmail: email });
+      setMsg("Connectée, récupération de tes données…", true);
+      await sync.syncNow();
+      engine.retryWaiting();
+      openSetup(el.dataset.next);
+    } catch (e) { setMsg(e.message, false); } finally { el.disabled = false; }
+  },
+  "setup-pkg": (el) => { ui.setupAfterImport = el.dataset.next; $("#jsonIn").click(); },
+  "setup-demo": async (el) => { await loadDemo(); openSetup(el.dataset.next); },
+  "setup-key": async (el) => { ui.setupKeyEdit = false; if (await checkKey($("#setKey")?.value, el)) setTimeout(() => openSetup(el.dataset.next), 700); },
+  "setup-key-server": async (el) => {
+    el.disabled = true;
+    try { await ai.testKey({ key: "" }); setMsg("La clé du serveur fonctionne.", true); setTimeout(() => openSetup(el.dataset.next), 700); }
+    catch (e) { setMsg(e.message === "NO_KEY" ? "Pas de clé sur le serveur." : e.message, false); }
+    finally { el.disabled = false; }
+  },
+  "setup-gmail": (el) => {
+    if (!gmail.ready()) { gmail.preload(engine.settings().gmailClientId); return setMsg("Google se prépare, touche encore le bouton dans 2 secondes.", false); }
+    gmail.connect(store.local().gmailEmail).then(() => openSetup("gmail")).catch((e) => setMsg(e.message, false));
+  },
+  "setup-gmail-sync": (el) => { doGmailSync(); openSetup(el.dataset.next); },
+  "setup-finish": () => { store.saveLocal({ setupDone: true }); closeSheet(); toast("Bonne route sur le chantier", "sparkles"); },
+  "home-key": async (el) => { if (await checkKey($("#homeKey")?.value, el)) { toast("ChatGPT est branché", "sparkles"); render(); } },
+  "config-link": async () => {
+    const link = configLink();
+    openSheet("Lien pour un autre appareil", `<div class="stack"><div class="small muted">Ouvre ce lien sur l'autre téléphone ou ordinateur : l'app y sera déjà réglée pour le partage, il ne restera qu'à se connecter. Il ne contient ni mot de passe ni clé ChatGPT.</div>
+      <div class="pv"><pre style="word-break:break-all">${esc(link)}</pre></div><button class="btn primary" data-a="copy" data-v="${esc(link)}">${ic("copy")} Copier le lien</button></div>`);
+  },
+});
+
 // ---------- démarrage ----------
 let pushTimer = null;
 async function start() {
@@ -989,12 +1200,16 @@ async function start() {
   sync.onStatus(render);
   engine.onBusy(render);
   engine.onGmail(render);
+  const fromLink = readConfigLink();
+  try { const r = await fetch("img/icons.json", { cache: "no-cache" }); if (r.ok) setIconSet(await r.json()); } catch { /* pas encore d'icônes */ }
   render();
   try {
     if (await sync.init(store.local())) { await sync.syncNow(); engine.retryWaiting(); }
   } catch (e) { console.warn(e); }
   const cid = engine.settings().gmailClientId;
   if (cid) gmail.preload(cid);
+  if (fromLink && !sync.isOn()) openSetup("sync");
+  else if (!store.local().setupDone && !ui.sheet) openSetup(null);
   setInterval(() => { if (document.visibilityState === "visible") sync.syncNow(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sync.syncNow(); });
 }

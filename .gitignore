@@ -3,3 +3,4 @@
 *.json.bak
 tete-libre-*.json
 donnees/
+node_modules/

@@ -1,0 +1,44 @@
+name: Générer les icônes avec ChatGPT
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Tout régénérer (sinon seulement les icônes manquantes)"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ["tools/icons/prompts.json"]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: icons
+  cancel-in-progress: false
+jobs:
+  icons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock sharp@0.33
+      - name: Générer les images
+        run: node tools/icons/generate.mjs
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          FORCE: ${{ inputs.force }}
+      - name: Enregistrer les icônes dans le dépôt
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add img icon-180.png icon-512.png 2>/dev/null || true
+          if git diff --cached --quiet; then echo "Rien de nouveau."; else git commit -m "Icônes générées avec ChatGPT" && git push; fi
+      - name: Republier le site
+        if: always()
+        run: gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

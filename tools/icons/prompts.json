@@ -1,0 +1,262 @@
+{
+ "models": [
+  "gpt-image-2.6-flare",
+  "gpt-image-2.5-flare",
+  "gpt-image-2"
+ ],
+ "quality": "medium",
+ "styles": {
+  "icon": "Icône illustrée pour une application mobile de suivi de chantier. Style : illustration plate moderne et douce, formes arrondies, volumes légers avec un dégradé discret, contours propres sans trait noir épais, palette lumineuse et gaie (jaune soleil, corail, bleu ciel, vert menthe, lilas), objet unique centré occupant environ 75 % du cadre, légère ombre portée douce sous l'objet, fond transparent. Aucun texte, aucune lettre, aucun chiffre, aucun logo.",
+  "head": "Avatar rond pour une application mobile : buste d'un personnage de dessin animé sympathique, de face, grand sourire, yeux expressifs, style illustration plate 2D douce et arrondie, couleurs lumineuses et chaleureuses, cadrage tête et épaules centré, fond transparent. Personnage inventé, pas une personne réelle. Aucun texte, aucun logo, aucune marque.",
+  "app": "Icône d'application iOS, carré plein cadre sans coins arrondis (iOS les arrondit), illustration plate moderne et lumineuse : une petite maison stylisée au toit corail sur un fond crème très clair, une coche verte ronde à côté, sensation de calme et de légèreté. Aucun texte."
+ },
+ "items": [
+  {
+   "file": "lots/moe",
+   "style": "icon",
+   "prompt": "Un plan d'architecte bleu ciel déroulé avec une règle et un crayon jaune."
+  },
+  {
+   "file": "lots/etudes",
+   "style": "icon",
+   "prompt": "Une planchette à pince avec une feuille et une loupe, une petite carotte de terre à côté."
+  },
+  {
+   "file": "lots/terrassement",
+   "style": "icon",
+   "prompt": "Une petite pelleteuse jaune toute ronde qui creuse un tas de terre."
+  },
+  {
+   "file": "lots/gros-oeuvre",
+   "style": "icon",
+   "prompt": "Un pan de mur en briques corail avec une truelle posée devant."
+  },
+  {
+   "file": "lots/charpente",
+   "style": "icon",
+   "prompt": "Une charpente de toit en bois clair avec quelques tuiles corail."
+  },
+  {
+   "file": "lots/conduit",
+   "style": "icon",
+   "prompt": "Un poêle à bois rond avec son conduit de cheminée et une petite flamme orange."
+  },
+  {
+   "file": "lots/echafaudage",
+   "style": "icon",
+   "prompt": "Un échafaudage métallique bleu avec des planches en bois."
+  },
+  {
+   "file": "lots/raccordement",
+   "style": "icon",
+   "prompt": "Un compteur électrique blanc avec une prise et un petit éclair jaune."
+  },
+  {
+   "file": "lots/branchements",
+   "style": "icon",
+   "prompt": "Des tuyaux bleus et verts qui se rejoignent sous un regard en fonte rond."
+  },
+  {
+   "file": "lots/menuiseries-ext",
+   "style": "icon",
+   "prompt": "Une fenêtre à deux battants avec un cadre gris clair et des vitres bleu ciel."
+  },
+  {
+   "file": "lots/electricite",
+   "style": "icon",
+   "prompt": "Un tableau électrique ouvert avec des disjoncteurs et un éclair jaune."
+  },
+  {
+   "file": "lots/platrerie",
+   "style": "icon",
+   "prompt": "Une plaque de plâtre posée debout avec un couteau à enduire."
+  },
+  {
+   "file": "lots/isolation",
+   "style": "icon",
+   "prompt": "Un rouleau d'isolant jaune moelleux avec un petit thermomètre."
+  },
+  {
+   "file": "lots/clim-pac",
+   "style": "icon",
+   "prompt": "Une pompe à chaleur extérieure blanche avec son ventilateur, un flocon et un soleil."
+  },
+  {
+   "file": "lots/sanitaire",
+   "style": "icon",
+   "prompt": "Une baignoire blanche arrondie avec un robinet et quelques bulles."
+  },
+  {
+   "file": "lots/carrelage",
+   "style": "icon",
+   "prompt": "Des carreaux de sol en damier menthe et crème avec une spatule crantée."
+  },
+  {
+   "file": "lots/parquet",
+   "style": "icon",
+   "prompt": "Quelques lames de parquet en chêne clair qui s'emboîtent."
+  },
+  {
+   "file": "lots/peinture",
+   "style": "icon",
+   "prompt": "Un rouleau de peinture et un pot de peinture corail avec une coulure."
+  },
+  {
+   "file": "lots/menuiseries-int",
+   "style": "icon",
+   "prompt": "Une porte intérieure blanche entrouverte avec une poignée dorée."
+  },
+  {
+   "file": "lots/enduit",
+   "style": "icon",
+   "prompt": "Un pan de façade crépi couleur sable avec une taloche."
+  },
+  {
+   "file": "lots/photovoltaique",
+   "style": "icon",
+   "prompt": "Des panneaux solaires bleus sur un bout de toit avec un soleil."
+  },
+  {
+   "file": "lots/cuisine",
+   "style": "icon",
+   "prompt": "Une cuisine compacte avec plaque, casserole fumante et placards menthe."
+  },
+  {
+   "file": "lots/commune",
+   "style": "icon",
+   "prompt": "Une petite mairie avec un drapeau et une horloge sur la façade."
+  },
+  {
+   "file": "lots/taxes",
+   "style": "icon",
+   "prompt": "Une enveloppe officielle avec un tampon et un symbole pourcentage."
+  },
+  {
+   "file": "lots/divers",
+   "style": "icon",
+   "prompt": "Une caisse à outils corail ouverte avec un marteau et une clé."
+  },
+  {
+   "file": "heads/chantier-1",
+   "style": "head",
+   "prompt": "Une ouvrière du bâtiment souriante, casque de chantier jaune, gilet orange, cheveux bruns attachés."
+  },
+  {
+   "file": "heads/chantier-2",
+   "style": "head",
+   "prompt": "Un maçon jovial avec une barbe grise, casque de chantier blanc, t-shirt bleu."
+  },
+  {
+   "file": "heads/chantier-3",
+   "style": "head",
+   "prompt": "Un jeune ouvrier à la peau foncée, casque de chantier orange, sourire franc, sweat vert."
+  },
+  {
+   "file": "heads/chantier-4",
+   "style": "head",
+   "prompt": "Une charpentière rousse avec des taches de rousseur, casque blanc, chemise à carreaux."
+  },
+  {
+   "file": "heads/chantier-5",
+   "style": "head",
+   "prompt": "Un terrassier moustachu au teint mat, casque jaune, gilet fluo."
+  },
+  {
+   "file": "heads/chantier-6",
+   "style": "head",
+   "prompt": "Un couvreur souriant aux cheveux bouclés, casque bleu, veste grise."
+  },
+  {
+   "file": "heads/bureau-1",
+   "style": "head",
+   "prompt": "Une architecte aux lunettes rondes, carré noir, foulard corail."
+  },
+  {
+   "file": "heads/bureau-2",
+   "style": "head",
+   "prompt": "Un ingénieur à lunettes avec une chemise bleu ciel et un crayon derrière l'oreille."
+  },
+  {
+   "file": "heads/bureau-3",
+   "style": "head",
+   "prompt": "Une conductrice de travaux aux cheveux gris courts, lunettes et veste beige."
+  },
+  {
+   "file": "heads/bureau-4",
+   "style": "head",
+   "prompt": "Un maître d'œuvre barbu aux lunettes, pull vert sapin, plan roulé sous le bras."
+  },
+  {
+   "file": "heads/artisan-1",
+   "style": "head",
+   "prompt": "Un électricien souriant, casquette bleue, un petit éclair brodé sur son t-shirt."
+  },
+  {
+   "file": "heads/artisan-2",
+   "style": "head",
+   "prompt": "Une plombière souriante, bandeau dans les cheveux, salopette bleue."
+  },
+  {
+   "file": "heads/artisan-3",
+   "style": "head",
+   "prompt": "Un peintre jovial avec une casquette blanche tachée de couleurs."
+  },
+  {
+   "file": "heads/artisan-4",
+   "style": "head",
+   "prompt": "Une carreleuse aux cheveux tressés, salopette verte, genouillères."
+  },
+  {
+   "file": "heads/artisan-5",
+   "style": "head",
+   "prompt": "Un menuisier aux cheveux poivre et sel, tablier en cuir, crayon derrière l'oreille."
+  },
+  {
+   "file": "heads/artisan-6",
+   "style": "head",
+   "prompt": "Une plâtrière souriante avec un peu de poudre blanche sur la joue, t-shirt corail."
+  },
+  {
+   "file": "heads/personne-1",
+   "style": "head",
+   "prompt": "Une femme souriante d'une quarantaine d'années aux cheveux châtains mi-longs, pull crème."
+  },
+  {
+   "file": "heads/personne-2",
+   "style": "head",
+   "prompt": "Une femme âgée souriante aux cheveux blancs coupés court, gilet lilas."
+  },
+  {
+   "file": "heads/personne-3",
+   "style": "head",
+   "prompt": "Un homme souriant d'une quarantaine d'années, barbe courte, sweat bleu marine."
+  },
+  {
+   "file": "heads/personne-4",
+   "style": "head",
+   "prompt": "Un couple de personnes âgées souriantes côte à côte, tenues colorées."
+  },
+  {
+   "file": "shops/magasin",
+   "style": "icon",
+   "prompt": "Une petite boutique avec un store rayé corail et blanc et une vitrine."
+  },
+  {
+   "file": "shops/mairie",
+   "style": "icon",
+   "prompt": "Une petite mairie avec un drapeau et une horloge."
+  },
+  {
+   "file": "shops/energie",
+   "style": "icon",
+   "prompt": "Un pylône électrique stylisé avec un éclair jaune."
+  },
+  {
+   "file": "app",
+   "style": "app",
+   "prompt": "Icône principale de l'application « Tête libre ».",
+   "opaque": true,
+   "app": true
+  }
+ ]
+}
