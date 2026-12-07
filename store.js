@@ -48,6 +48,14 @@ export async function put(item, { silent = false, remote = false } = {}) {
   if (!silent) notify();
   return next;
 }
+// remplace entièrement un élément (pour « Annuler »)
+export async function replace(item) {
+  const next = { ...item, updatedAt: Date.now(), dirty: 1 };
+  items.set(next.id, next);
+  await req(tx("items", "readwrite").put(next));
+  notify();
+  return next;
+}
 export async function putMany(list, opts) {
   for (const it of list) await put(it, { ...opts, silent: true });
   notify();

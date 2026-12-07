@@ -542,3 +542,9 @@ export async function commitSheet(rows, { budgetTotal = null, funding = [], lots
   if (Object.keys(patch).length) await store.saveShared(patch);
   return { created, updated };
 }
+
+export async function analyseConversation(files, note) {
+  const parts = [];
+  for (const f of files) parts.push(...(await ingest.partsFor("image", f, f.name)));
+  return ai.analyseConversation(parts, note, { ...ctx(), me: store.local().prenom || "" }, cfg());
+}

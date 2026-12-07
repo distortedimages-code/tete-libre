@@ -8,7 +8,8 @@ import * as ai from "./ai.js";
 import * as L from "./logic.js";
 import { ICONS } from "./icons.js";
 import { loadDemo, clearDemo, hasDemo } from "./demo.js";
-import { avatar, lotIcon, lotColor, lotVisual, setIconSet } from "./avatar.js";
+import { avatar, lotIcon, lotColor, lotVisual, setIconSet, personAvatar } from "./avatar.js";
+import { sfx } from "./sound.js";
 
 // ---------- petits outils ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -58,8 +59,8 @@ function toast(msg, icon = "check") {
   const t = document.createElement("div");
   t.className = "toast";
   t.innerHTML = `${ic(icon)}<span>${esc(msg)}</span>`;
-  $("#toasts").appendChild(t);
-  setTimeout(() => t.remove(), 3200);
+  $("#toasts").replaceChildren(t);
+  setTimeout(() => t.remove(), 2600);
 }
 function download(name, text, type) {
   const a = document.createElement("a");
@@ -96,14 +97,15 @@ function render() {
   $("#tabs").innerHTML = TABS.map((t) => `<button class="${ui.tab === t.id ? "on" : ""}" data-a="tab" data-tab="${t.id}" aria-label="${t.label}">${ic(t.icon)}<span>${t.label}</span>${badges[t.id] ? `<span class="badge">${badges[t.id]}</span>` : ""}</button>`).join("");
   const views = { home: vHome, devis: vDevis, factures: vFactures, colis: vColis, agenda: vAgenda };
   $("#view").innerHTML = (views[ui.tab] || vHome)({ all, s, tiles, alerts, docs });
+  afterRender();
 }
 document.addEventListener("focusout", () => setTimeout(() => { if (pendingRender) render(); }, 50));
 
-function header(title, sub) {
+function header(title, sub, me) {
   const st = sync.status();
   const dot = !st.configured ? "" : `<span class="dot ${st.state === "error" ? "err" : st.state === "off" ? "off" : ""}"></span>`;
   const syncIcon = st.state === "syncing" ? ic("loader-2", "spin") : ic(st.configured ? "cloud" : "cloud-off");
-  return `<div class="top"><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h1>
+  return `<div class="top">${me ? `<button class="me" data-a="who" aria-label="Changer de personne">${me}</button>` : ""}<h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h1>
     <button class="iconbtn" data-a="settings" data-sec="sync" aria-label="Synchronisation">${syncIcon}${dot}</button>
     <button class="iconbtn" data-a="settings" aria-label="Réglages">${ic("settings")}</button></div>`;
 }
@@ -135,7 +137,9 @@ function vHome({ all, s, tiles, alerts, docs }) {
   const agenda = L.computeAgenda(all, s).filter((e) => { const n = L.daysUntil(e.date); return n >= 0 && n <= 7; }).length;
   const apayer = docs.filter((d) => L.SPEND.includes(d.kind) && (d.status === "a_payer" || d.status === "inconnu"));
   const colis = docs.filter((d) => d.kind === "commande" && d.delivery === "a_livrer").length;
-  let h = header(hello, L.longDate(L.today()));
+  const members = membersList();
+  const meIdx = members.indexOf(loc.prenom);
+  let h = header(hello, L.longDate(L.today()), loc.prenom ? personAvatar(loc.prenom, meIdx, 44) : null);
 
   if (!hasData) {
     h += `<div class="card" style="text-align:center;padding:26px 18px">
@@ -173,11 +177,8 @@ function vHome({ all, s, tiles, alerts, docs }) {
     }).join("") + `</div>`;
   }
 
-  if (tiles.length) {
-    h += `<div class="section"><h2>À trancher</h2><span class="count">${tiles.length}</span></div><div class="tiles">${tiles.map(tileHTML).join("")}</div>`;
-  } else if (hasData) {
-    h += `<div class="section"><h2>À trancher</h2></div><div class="card" style="display:flex;gap:12px;align-items:center"><div class="thumb c-green">${ic("circle-check")}</div><div><b>Rien à trancher</b><div class="muted small">Tout est à jour, profite.</div></div></div>`;
-  }
+  if (tiles.length) h += `<div class="section"><h2>À trancher</h2><span class="count">${tiles.length}</span></div>` + deckHTML(tiles);
+  else if (hasData) h += `<div class="section"><h2>À trancher</h2></div><div class="card done-card ${ui.celebrate ? "party" : ""}"><div class="big c-green">${ic("circle-check")}</div><b>Tout est tranché</b><span>${esc(FUN_DONE[(new Date().getDate()) % FUN_DONE.length])}</span>${ui.celebrate ? confetti() : ""}</div>`;
   if (alerts.length) h += `<div class="section"><h2>Alertes</h2></div>` + alerts.map(alertHTML).join("");
 
   const recent = [...docs.filter((d) => d.analysis === "done" || d.analysis === "manual"), ...store.live("mail").filter((m) => m.relevant)]
@@ -408,7 +409,7 @@ function refreshSheet() {
   if (!sh || !sh.type || !sh.el?.isConnected) return;
   const ae = document.activeElement;
   if (ae && sh.el.contains(ae) && /INPUT|SELECT|TEXTAREA/.test(ae.tagName)) return;
-  const builders = { doc: docBody, mail: mailBody, lot: lotBody, compare: compareBody };
+  const builders = { doc: docBody, mail: mailBody, lot: lotBody, compare: compareBody, griefs: griefsBody };
   if (!builders[sh.type]) return;
   const item = sh.id ? store.get(sh.id) : null;
   if (sh.id && (!item || item.deleted)) return closeSheet();
@@ -586,6 +587,10 @@ function lotBody({ lot }) {
   if (dv.length) h += `<div class="section"><h2>Devis</h2></div><div class="list">${dv.map(docRow).join("")}</div>`;
   if (sp.length) h += `<div class="section"><h2>Factures et achats</h2></div><div class="list">${sp.map(docRow).join("")}</div>`;
   if (ot.length) h += `<div class="section"><h2>Courriers</h2></div><div class="list">${ot.map(docRow).join("")}</div>`;
+  const notes = store.live("note").filter((n) => (n.lot || "") === lot).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  h += `<div class="section"><h2>Photos et notes</h2><span class="count">${notes.length}</span></div>${journalHTML(notes)}
+    <button class="btn wide" style="margin-top:10px" data-a="flow" data-kind="note" data-lot="${esc(lot)}">${ic("photo")} Ajouter une photo ou une note</button>`;
+  if (/ma[iî]tr/i.test(lot)) h += `<button class="btn wide c-red" style="margin-top:10px" data-a="griefs">${ic("alert-triangle")} Ce qui ne va pas avec le maître d'œuvre (${store.live("grief").length})</button>`;
   h += `<div class="section"><h2>Mails</h2><span class="count">${mails.length}</span></div>`;
   if (mails.length) {
     const groups = {};
@@ -665,8 +670,8 @@ function openEdit(id, preset = {}) {
         if (p.online && p.returnDays == null && !p.returnDeadline && !p.returnNone) { p.returnDays = 14; p.returnDefault = true; p.returnConfirmed = false; }
         if (p.trackingUrl === undefined && d.trackingNumber !== p.trackingNumber) p.trackingUrl = null;
       }
-      if (id) { await store.put({ id, ...p, analysis: d.analysis === "error" || d.analysis === "waiting" ? "manual" : d.analysis, error: null }); if (p.supplier) engine.upsertArtisan(p.supplier, null, p.lot, p.isMoe); openDoc(id); }
-      else { const nid = await engine.addManual(p); openDoc(nid); }
+      if (id) { remember("modification", [id]); await store.put({ id, ...p, analysis: d.analysis === "error" || d.analysis === "waiting" ? "manual" : d.analysis, error: null }); if (p.supplier) engine.upsertArtisan(p.supplier, null, p.lot, p.isMoe); openDoc(id); }
+      else { const nid = await engine.addManual(p); rememberNew("ajout", nid); openDoc(nid); }
       toast("Enregistré");
     });
   });
@@ -689,14 +694,17 @@ function openEvent(id) {
 
 // --- ajouter ---
 function openAdd() {
-  const opt = (a, icon, color, t, s, extra = "") => `<div class="row" data-a="${a}" ${extra}><div class="thumb c-${color}">${ic(icon)}</div><div class="t"><b>${t}</b><span>${s}</span></div>${ic("chevron-right")}</div>`;
-  openSheet("Ajouter", `<div class="list">
-    ${opt("new", "cash-banknote", "teal", "Paiement fait à l'artisan", "Chèque, virement, espèces réglés en direct", 'data-kind="paiement"')}
-    ${opt("new", "truck-delivery", "amber", "Numéro de suivi", "Un colis à surveiller", 'data-kind="commande" data-focus="trackingNumber"')}
-    ${opt("new-event", "calendar-plus", "coral", "Rendez-vous", "Réunion, passage d'un artisan")}
-    ${opt("new", "receipt", "blue", "Facture", "Saisie à la main", 'data-kind="facture"')}
-    ${opt("new", "file-text", "violet", "Devis", "Saisie à la main", 'data-kind="devis"')}
-    ${opt("pick-sheet", "file-invoice", "green", "Importer le tableau Excel", "Ton ancien suivi (.xlsx, .csv)")}
+  const t = (a, icon, color, label, extra = "") => `<button class="addtile c-${color}" data-a="${a}" ${extra}><span class="si">${ic(icon)}</span><b>${label}</b></button>`;
+  openSheet("Ajouter", `<div class="addgrid">
+    ${t("flow", "cash-banknote", "teal", "Payer un artisan", 'data-kind="paiement"')}
+    ${t("flow", "photo", "coral", "Photo ou note du chantier", 'data-kind="note"')}
+    ${t("flow", "message-circle", "blue", "Une conversation à analyser", 'data-kind="conv"')}
+    ${t("flow", "alert-triangle", "red", "Un souci avec le maître d'œuvre", 'data-kind="grief"')}
+    ${t("flow", "truck-delivery", "amber", "Un colis à suivre", 'data-kind="colis"')}
+    ${t("flow", "calendar-plus", "violet", "Un rendez-vous", 'data-kind="rdv"')}
+    ${t("flow", "receipt", "blue", "Une facture", 'data-kind="facture"')}
+    ${t("flow", "file-text", "violet", "Un devis", 'data-kind="devis"')}
+    ${t("pick-sheet", "file-invoice", "green", "Mon tableau Excel")}
   </div>`);
 }
 function openPaste() {
@@ -770,6 +778,8 @@ function openSettings(sec) {
       <div class="frow">${FIELD("Adresse Gmail", inp("gmailEmail", l.gmailEmail, "email"))}${FIELD("Relever depuis le", inp("gmailSince", s.gmailSince || L.addDays(L.today(), -90), "date"))}</div>
       ${FIELD("Filtre Gmail", inp("gmailQuery", s.gmailQuery || engine.DEFAULT_GMAIL_QUERY), "Exclut déjà les promotions et réseaux sociaux.")}
       <div class="acts"><button type="button" data-a="gmail-sync">${ic("refresh")} Relever maintenant</button>${gmail.everConnected() ? `<button type="button" data-a="gmail-off">${ic("logout")} Déconnecter</button>` : ""}</div></div>
+    <div class="box"><h4>${ic("user")} Le foyer</h4>${FIELD("Les personnes (une par ligne)", `<textarea name="members" style="min-height:70px">${esc(membersList().join("\n"))}</textarea>`)}
+      <label class="toggle"><input type="checkbox" name="sound" ${l.sound === false ? "" : "checked"}> Petits sons de l'interface</label></div>
     <div class="box"><h4>${ic("hammer")} Lots</h4>${FIELD("Un lot par ligne", `<textarea name="lots" style="min-height:220px">${esc(s.lots.join("\n"))}</textarea>`)}</div>
     <button class="btn primary" type="submit" style="padding:14px">${ic("check")} Enregistrer</button>
     <div class="box"><h4>${ic("folder")} Données</h4>
@@ -790,10 +800,11 @@ function openSettings(sec) {
 async function saveSettingsForm(f) {
   const v = Object.fromEntries(new FormData(f));
   const prev = store.local();
-  store.saveLocal({ prenom: v.prenom.trim(), openaiKey: v.openaiKey.trim(), model: v.model, fastModel: v.fastModel, sbUrl: v.sbUrl.trim(), sbKey: v.sbKey.trim(), gmailEmail: v.gmailEmail.trim(), ...(v.sbEmail ? { sbEmail: v.sbEmail.trim() } : {}) });
+  store.saveLocal({ sound: !!v.sound, prenom: v.prenom.trim(), openaiKey: v.openaiKey.trim(), model: v.model, fastModel: v.fastModel, sbUrl: v.sbUrl.trim(), sbKey: v.sbKey.trim(), gmailEmail: v.gmailEmail.trim(), ...(v.sbEmail ? { sbEmail: v.sbEmail.trim() } : {}) });
   const lots = v.lots.split("\n").map((x) => x.trim()).filter(Boolean);
   const funding = v.funding.split("\n").map((l) => { const [n, a] = l.split(";"); return { name: (n || "").trim(), amount: L.num(a) }; }).filter((x) => x.name && x.amount != null);
-  await store.saveShared({ funding, moeName: v.moeName.trim(), budget: L.num(v.budget), receptionDate: L.validDate(v.receptionDate), gmailClientId: v.gmailClientId.trim(), gmailSince: L.validDate(v.gmailSince), gmailQuery: v.gmailQuery.trim(), lots: lots.length ? lots : L.DEFAULT_LOTS });
+  const members = v.members.split("\n").map((x) => x.trim()).filter(Boolean);
+  await store.saveShared({ members: members.length ? members : DEFAULT_MEMBERS, funding, moeName: v.moeName.trim(), budget: L.num(v.budget), receptionDate: L.validDate(v.receptionDate), gmailClientId: v.gmailClientId.trim(), gmailSince: L.validDate(v.gmailSince), gmailQuery: v.gmailQuery.trim(), lots: lots.length ? lots : L.DEFAULT_LOTS });
   if (v.sbUrl.trim() !== (prev.sbUrl || "") || v.sbKey.trim() !== (prev.sbKey || "")) await sync.init(store.local()).catch((e) => toast(e.message, "alert-triangle"));
   if (v.gmailClientId.trim()) gmail.preload(v.gmailClientId.trim());
   if (v.openaiKey.trim() && !prev.openaiKey) { const n = await engine.retryWaiting(); if (n) toast(`${n} document${n > 1 ? "s" : ""} en cours d'analyse`, "sparkles"); }
@@ -828,6 +839,8 @@ const actions = {
     const patch = JSON.parse(el.dataset.p);
     const tile = el.closest(".tile");
     if (tile) tile.classList.add("done");
+    remember((el.textContent || "modification").trim().slice(0, 28), [el.dataset.id]);
+    sfx(patch.status === "payee" || patch.status === "reglee_direct" ? "cash" : patch.status === "refuse" ? "no" : "yes");
     await store.put({ id: el.dataset.id, ...patch });
   },
   snooze: async (el) => { const d = store.get(el.dataset.id); await store.put({ id: d.id, snooze: { ...(d.snooze || {}), [el.dataset.k]: L.addDays(L.today(), +el.dataset.n) } }); toast("Je te redemande dans quelques jours", "clock"); },
@@ -846,11 +859,13 @@ const actions = {
   del: async (el) => {
     const it = store.get(el.dataset.id);
     if (!(await ask(`Supprimer « ${it.title || it.subject || "cet élément"} » ?`))) return;
+    remember("suppression", [it.id]);
+    sfx("no");
     await store.remove(it.id);
     closeSheet();
     toast("Supprimé", "trash");
   },
-  "make-current": async (el) => { await store.put({ id: el.dataset.id, forcedLatestAt: Date.now() }); toast("Version en cours mise à jour", "refresh"); },
+  "make-current": async (el) => { remember("version en cours", [el.dataset.id]); await store.put({ id: el.dataset.id, forcedLatestAt: Date.now() }); toast("Version en cours mise à jour", "refresh"); },
   compare: (el) => openCompare(el.dataset.id),
   "cmp-pick": (el) => { const sh = ui.sheet; sh[el.dataset.side] = el.dataset.id; if (sh.a === sh.b) return; const vs = L.versionsOf(store.get(sh.b), store.all()); const ia = vs.findIndex((v) => v.id === sh.a), ib = vs.findIndex((v) => v.id === sh.b); if (ia > ib) [sh.a, sh.b] = [sh.b, sh.a]; sh.id = sh.b; refreshSheet(); },
   "cmp-run": async (el) => {
@@ -894,7 +909,7 @@ const actions = {
   "sync-now": async () => { const ok = await sync.syncNow(); toast(ok ? "Synchronisé" : "Synchronisation impossible : " + sync.status().lastError, ok ? "cloud" : "cloud-off"); },
   "gmail-sync": () => doGmailSync(),
   "gmail-off": () => { gmail.disconnect(); toast("Gmail déconnecté", "logout"); openSettings("gmail"); },
-  "hide-mail": async (el) => { await store.put({ id: el.dataset.id, relevant: false }); closeSheet(); toast("Mail retiré du chantier", "x"); },
+  "hide-mail": async (el) => { remember("mail retiré", [el.dataset.id]); await store.put({ id: el.dataset.id, relevant: false }); closeSheet(); toast("Mail retiré du chantier", "x"); },
   demo: async () => { await loadDemo(); closeSheet(); toast("Exemple chargé : explore les onglets", "eye"); },
   "demo-off": async () => { await clearDemo(); closeSheet(); toast("Exemple retiré", "trash"); },
   export: () => {
@@ -993,6 +1008,592 @@ window.addEventListener("paste", (e) => {
   if (files.length) handleFiles(files);
 });
 
+// ---------- foyer, petites touches ----------
+const DEFAULT_MEMBERS = ["Floriane", "Yoann"];
+const membersList = () => { const m = engine.settings().members; return Array.isArray(m) && m.length ? m : DEFAULT_MEMBERS; };
+const ICON_APP = () => `<img src="img/app.webp" alt="" style="width:100%;height:100%;border-radius:22px;object-fit:cover" onerror="this.replaceWith(document.createTextNode(''))">`;
+const FUN_DONE = ["Tête libre, mission accomplie.", "Plus rien sur la pile. Café ?", "Le chantier peut attendre, toi tu souffles.", "Rien à trancher : c'est rare, savoure.", "Tout est rangé, même les miettes."];
+const FUN_SWIPE = ["Et hop, un de moins !", "Rangé.", "Tu gères.", "Chantier sous contrôle.", "Un pas de plus vers la crémaillère.", "Hop, classé."];
+const confetti = () => `<div class="confetti">${Array.from({ length: 28 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 7) * 0.08}s;--c:var(--${["green", "amber", "coral", "violet", "blue", "teal"][i % 6]})"></i>`).join("")}</div>`;
+
+// ---------- annuler ----------
+const undoStack = [];
+function remember(label, ids) {
+  const snap = ids.map((id) => { const it = store.get(id); return it ? JSON.parse(JSON.stringify(it)) : { id, __new: true }; });
+  undoStack.push({ label, snap });
+  if (undoStack.length > 40) undoStack.shift();
+  showUndo();
+}
+function rememberNew(label, id) { undoStack.push({ label, snap: [{ id, __new: true }] }); showUndo(); }
+let undoTimer = null;
+function showUndo() {
+  const u = undoStack.at(-1);
+  const el = $("#undo");
+  if (!u) { el.hidden = true; return; }
+  el.innerHTML = `${ic("arrow-back-up")}<span>Annuler</span>`;
+  el.title = "Annuler : " + u.label;
+  el.hidden = false;
+  el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse");
+}
+async function undo() {
+  const u = undoStack.pop();
+  if (!u) return;
+  for (const s0 of u.snap) {
+    if (s0.__new) { if (store.get(s0.id)) await store.put({ id: s0.id, deleted: true }); }
+    else { const { dirty, updatedAt, ...rest } = s0; await store.replace(rest); }
+  }
+  ui.deckSkip.clear();
+  sfx("back");
+  toast(`Annulé : ${u.label}`, "arrow-back-up");
+  showUndo();
+}
+
+// ---------- cartes à faire glisser ----------
+ui.deckSkip = new Set();
+const tileKey = (t) => `${t.kind}:${t.d.id}`;
+function deckSpec(t) {
+  const d = t.d, today = L.today();
+  const S = (p, snd) => ({ p, s: snd });
+  switch (t.kind) {
+    case "paid": return { q: "Payée ?", yes: ["Payée", S({ status: "payee", paidDate: today }, "cash")], no: ["À payer", S({ status: "a_payer" })],
+      extra: d.kind === "facture" ? [["reglee_direct", "cash", "Payée en direct", S({ status: "reglee_direct", paidDate: today }, "cash"), 1]] : [] };
+    case "signed": return { q: "Devis signé ?", yes: ["Signé", S({ status: "signe" })], no: ["En attente", S({ status: "en_attente" })], extra: [["refuse", "x", "Refusé", S({ status: "refuse" }), -1]] };
+    case "deliv": return { q: "Colis reçu ?", yes: ["Reçu", S({ delivery: "livre", deliveredDate: today })], no: ["Pas encore", { a: "snooze", k: "deliv", n: 3 }] };
+    case "ret": return { q: "Retour possible 14 jours après réception ?", sub: "Délai légal pour un achat en ligne, rien d'autre n'était indiqué.", yes: ["Oui", S({ returnConfirmed: true })], no: ["Pas de retour", S({ returnNone: true, returnConfirmed: true })], extra: [["neutral", "pencil", "Autre délai", { a: "edit" }, 1]] };
+    case "moe": return { q: `Elle tient compte des ${L.eur(t.sum)} réglés en direct ?`, yes: ["Oui", S({ moeChecked: true })], no: ["Non", S({ moeChecked: true, moeConflict: true })], extra: [["neutral", "minus", "Pas concerné", S({ moeChecked: true }), 1]] };
+    case "link": return { q: "C'est pour ce devis ?", sub: `${t.devis.title} · ${L.eur(L.ttcOf(t.devis), 1)}`, yes: ["Oui", S({ devisId: t.devis.id })], no: ["Non", S({ noDevisLink: true })] };
+    case "payer": return { q: "Payée par qui ?", no: ["Plus tard", S({ payerAsked: true })], body: "payer" };
+    case "lot": return { q: "Quel secteur ?", no: ["Plus tard", { a: "skip" }], body: "lot" };
+    case "mlot": return { q: "Ce mail concerne quel secteur ?", no: ["Aucun", S({ lotAsked: true })], body: "lot" };
+    case "due": return { q: "À payer avant quand ?", yes: ["Sous 30 jours", S({ dueDate: L.addDays(d.date || today, 30) })], no: ["Dès réception", S({ dueDate: today })], body: "date" };
+    case "ask": return { q: d.ask.text, no: ["Ignorer", S({ ask: { ...d.ask, done: true } })], body: "date" };
+    case "error": return { q: "Lecture impossible", sub: d.error || "", yes: ["Réessayer", { a: "retry" }], no: ["Plus tard", { a: "skip" }], extra: [["violet", "pencil", "Saisir à la main", { a: "edit" }, 1]] };
+  }
+  return { q: "", no: ["Plus tard", { a: "skip" }] };
+}
+function deckHTML(tiles) {
+  const list = [...tiles.filter((t) => !ui.deckSkip.has(tileKey(t))), ...tiles.filter((t) => ui.deckSkip.has(tileKey(t)))];
+  const t = list[0], d = t.d, sp = deckSpec(t);
+  const name = d.type === "mail" ? d.artisan || d.fromName || "Mail" : nameOf(d);
+  const sub = d.type === "mail" ? d.summary || d.subject : [kindOf(d).label, d.lot].filter(Boolean).join(" · ");
+  const amount = d.type === "doc" && L.ttcOf(d) ? (t.kind === "paid" || t.kind === "due" ? L.netOf(d) : L.ttcOf(d)) : null;
+  const j = (x) => esc(JSON.stringify(x));
+  let body = "";
+  if (sp.body === "payer") {
+    const who = [...new Set([...membersList(), ...(t.payers || [])])].slice(0, 6);
+    body = `<div class="people sw-people">${who.map((p) => `<button class="person" data-a="deck-do" data-dir="1" data-spec="${j({ p: { paidBy: p }, s: "yes" })}">${membersList().includes(p) ? personAvatar(p, membersList().indexOf(p), 44) : avatar(p, "", 44, false)}<b>${esc(p)}</b></button>`).join("")}</div>`;
+  } else if (sp.body === "lot") {
+    body = `<select class="sw-select" data-c="deck-lot" aria-label="Secteur"><option value="">Choisir le secteur…</option>${engine.settings().lots.map((l) => `<option>${esc(l)}</option>`).join("")}</select>`;
+  } else if (sp.body === "date") {
+    body = `<div class="acts"><input type="date" id="deckDate" aria-label="Date"><button class="primary" data-a="deck-date" data-kind="${t.kind}">${ic("check")} OK</button></div>`;
+  }
+  const extra = (sp.extra || []).map(([st, icon, label, spec, dir]) => `<button class="ch st-${st}" data-a="deck-do" data-dir="${dir}" data-spec="${j(spec)}">${ic(icon)}<span>${esc(label)}</span></button>`).join("");
+  const peek = (g) => {
+    const gd = g.d, gs = deckSpec(g);
+    const gn = gd.type === "mail" ? gd.artisan || gd.fromName || "Mail" : nameOf(gd);
+    const ga = gd.type === "doc" && L.ttcOf(gd) ? L.ttcOf(gd) : null;
+    return `<div class="sw-head">${whoAv(gd, 76)}</div><div class="sw-name">${esc(gn)}</div>${ga ? `<div class="sw-amount">${L.eur(ga)}</div>` : ""}<div class="sw-q">${esc(gs.q)}</div>`;
+  };
+  const ghosts = list.slice(1, 3).map((g, i) => `<div class="swipe ghost g${i + 1}" aria-hidden="true">${i === 0 ? peek(g) : ""}</div>`).reverse().join("");
+  return `<div class="deck"><div class="stack">${ghosts}
+    <div class="swipe top" data-id="${d.id}" data-key="${esc(tileKey(t))}" data-n="${list.length}" ${sp.yes ? `data-yes="${j(sp.yes[1])}"` : ""} data-no="${j(sp.no[1])}">
+      ${sp.yes ? `<div class="stamp yes">${esc(sp.yes[0])}</div>` : ""}<div class="stamp no">${esc(sp.no[0])}</div>
+      <div class="sw-head" data-a="${d.type === "mail" ? "open-mail" : "open"}" data-id="${d.id}">${whoAv(d, 76)}</div>
+      <div class="sw-name">${esc(name)}</div><div class="sw-sub">${esc(sub)}</div>
+      ${amount ? `<div class="sw-amount">${L.eur(amount)}</div>` : ""}
+      ${d.type === "doc" && d.title && d.title !== name ? `<div class="sw-title">${esc(d.title)}</div>` : ""}
+      <div class="sw-q">${esc(sp.q)}</div>${sp.sub ? `<div class="sw-subq">${esc(sp.sub)}</div>` : ""}
+      ${body}${extra ? `<div class="choices">${extra}</div>` : ""}
+    </div></div>
+    <div class="sw-btns">
+      <button class="rb no" data-a="deck-swipe" data-dir="-1" aria-label="${esc(sp.no[0])}">${ic(sp.no[1].a === "skip" || sp.no[1].a === "snooze" ? "clock" : "x")}<span>${esc(sp.no[0])}</span></button>
+      <span class="sw-count">${list.length}<small>à trancher</small></span>
+      ${sp.yes ? `<button class="rb yes" data-a="deck-swipe" data-dir="1" aria-label="${esc(sp.yes[0])}">${ic("check")}<span>${esc(sp.yes[0])}</span></button>` : `<span class="rb ghostbtn"></span>`}
+    </div>
+    <div class="sw-hint">${ic("arrow-back-up")} Glisse la carte${sp.yes ? " : à droite pour « " + esc(sp.yes[0]) + " », à gauche pour « " + esc(sp.no[0]) + " »" : " à gauche pour « " + esc(sp.no[0]) + " »"}</div></div>`;
+}
+function afterRender() {
+  mountDeck();
+  if (ui.celebrate) { ui.celebrate = false; sfx("done"); }
+}
+function mountDeck() {
+  const card = document.querySelector(".swipe.top");
+  if (!card || card.dataset.mounted) return;
+  card.dataset.mounted = "1";
+  card.querySelectorAll("img").forEach((i) => { i.draggable = false; });
+  card.addEventListener("dragstart", (e) => e.preventDefault());
+  let x0 = 0, y0 = 0, dx = 0, dy = 0, drag = false, decided = false, pid = null;
+  const set = () => {
+    card.style.transform = `translate(${dx}px, ${dy * 0.25}px) rotate(${dx / 16}deg)`;
+    card.style.setProperty("--yes", Math.max(0, Math.min(1, dx / 110)).toFixed(2));
+    card.style.setProperty("--no", Math.max(0, Math.min(1, -dx / 110)).toFixed(2));
+  };
+  const move = (e) => {
+    if (!drag || e.pointerId !== pid) return;
+    dx = e.clientX - x0; dy = e.clientY - y0;
+    if (!decided) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { stop(); return; }
+      if (Math.abs(dx) > 8) { decided = true; card.classList.add("dragging"); try { card.setPointerCapture(pid); } catch { /* ignoré */ } }
+    }
+    if (decided) { if (e.cancelable) e.preventDefault(); set(); }
+  };
+  const stop = () => {
+    drag = false; pid = null;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+  };
+  const end = () => {
+    if (!drag) return;
+    const wasDecided = decided;
+    stop();
+    card.classList.remove("dragging");
+    card.style.transition = "";
+    if (wasDecided && dx > 100 && card.dataset.yes) return deckFly(1);
+    if (wasDecided && dx < -100 && card.dataset.no) return deckFly(-1);
+    dx = dy = 0; card.style.transform = ""; card.style.setProperty("--yes", 0); card.style.setProperty("--no", 0);
+  };
+  card.addEventListener("pointerdown", (e) => {
+    if (e.button > 0 || card.dataset.busy) return;
+    if (e.target.closest("button,select,input,textarea,a,summary,label")) return;
+    drag = true; decided = false; pid = e.pointerId; x0 = e.clientX; y0 = e.clientY; dx = dy = 0;
+    card.style.transition = "none";
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  });
+  // un clic qui suit un glissé ne doit pas déclencher un bouton de la carte
+  card.addEventListener("click", (e) => { if (Math.abs(dx) > 8) { e.stopPropagation(); e.preventDefault(); } }, true);
+}
+function deckFly(dir, spec) {
+  const card = document.querySelector(".swipe.top");
+  if (!card || card.dataset.busy) return;
+  spec = spec || JSON.parse(card.dataset[dir > 0 ? "yes" : "no"] || "null");
+  if (!spec) return;
+  card.dataset.busy = "1";
+  card.style.setProperty(dir > 0 ? "--yes" : "--no", 1);
+  card.style.transition = "transform .34s cubic-bezier(.25,.8,.35,1), opacity .34s";
+  card.style.transform = `translate(${dir * (window.innerWidth + 160)}px, -30px) rotate(${dir * 26}deg)`;
+  card.style.opacity = "0";
+  sfx(spec.s || (dir > 0 ? "yes" : "no"));
+  const id = card.dataset.id, key = card.dataset.key, n = Number(card.dataset.n);
+  setTimeout(() => deckApply(id, key, spec, n), 240);
+}
+async function deckApply(id, key, spec, n) {
+  if (spec.a === "skip") { ui.deckSkip.add(key); render(); return; }
+  if (spec.a === "edit") { render(); openEdit(id); return; }
+  if (spec.a === "retry") { ui.deckSkip.add(key); try { await engine.reanalyse(store.get(id)); } catch (e) { toast(e.message === "NO_KEY" ? "Branche d'abord ChatGPT" : e.message, "alert-triangle"); } render(); return; }
+  remember(spec.label || "choix", [id]);
+  if (n <= 1) ui.celebrate = true;
+  if (spec.a === "snooze") { const d = store.get(id); await store.put({ id, snooze: { ...(d.snooze || {}), [spec.k]: L.addDays(L.today(), spec.n) } }); }
+  else if (spec.a === "ask") {
+    const d = store.get(id);
+    const eid = store.uid("e");
+    await store.put({ id: eid, type: "event", title: d.ask.event, date: spec.v, docId: id, createdAt: Date.now() });
+    undoStack.at(-1).snap.push({ id: eid, __new: true });
+    await store.put({ id, ask: { ...d.ask, done: true, value: spec.v } });
+  } else if (spec.p) await store.put({ id, ...spec.p });
+  if (Math.random() < 0.2 && n > 1) toast(FUN_SWIPE[Math.floor(Math.random() * FUN_SWIPE.length)], "sparkles");
+}
+
+// ---------- journal : photos et notes ----------
+function journalHTML(notes) {
+  if (!notes.length) return `<div class="muted small" style="margin:0 4px">Aucune photo ni note pour l'instant.</div>`;
+  return `<div class="journal">${notes.map((n) => {
+    const thumbs = (n.thumbs || []).filter(isImg);
+    return `<div class="jn">${thumbs.length ? `<div class="jn-ph">${thumbs.slice(0, 4).map((t, i) => `<button data-a="preview-file" data-id="${n.id}" data-f="${esc(n.files?.[i]?.id || "")}"><img src="${t}" alt=""></button>`).join("")}</div>` : ""}
+      ${n.text ? `<div class="jn-t">${esc(n.text)}</div>` : ""}<div class="jn-m">${esc([n.author, L.shortDate(n.date)].filter(Boolean).join(" · "))}<button data-a="del" data-id="${n.id}" aria-label="Supprimer">${ic("trash")}</button></div></div>`;
+  }).join("")}</div>`;
+}
+
+// ---------- saisie guidée par tuiles ----------
+const MODES = [["virement", "arrow-right", "Virement"], ["cheque", "signature", "Chèque"], ["especes", "cash-banknote", "Espèces"], ["carte", "wallet", "Carte"]];
+const FLOW_TITLE = { conv: "Une conversation", paiement: "Payer un artisan", facture: "Une facture", devis: "Un devis", colis: "Un colis", rdv: "Un rendez-vous", note: "Photo ou note", grief: "Un souci avec le maître d'œuvre" };
+const unpaidFor = (sup) => sup ? L.currentDocs(store.all()).filter((d) => L.SPEND.includes(d.kind) && !L.isPaid(d) && L.sameName(d.supplier, sup)) : [];
+function flowSteps(f) {
+  const d = f.d;
+  switch (f.kind) {
+    case "paiement": return ["lot", "artisan", ...(unpaidFor(d.supplier).length ? ["facture"] : []), ...(d.invoiceId ? [] : ["montant"]), "date", "payer", "mode", "recap"];
+    case "facture": return ["lot", "artisan", "montant", "date", "paye", "recap"];
+    case "devis": return ["lot", "artisan", "montant", "date", "recap"];
+    case "colis": return ["suivi", "magasin", "recap"];
+    case "rdv": return ["quoi", "date", "heure", "recap"];
+    case "note": return [...(d.lotFixed ? [] : ["lot"]), "photos", "recap"];
+    case "grief": return ["texte", "recap"];
+    case "conv": return ["shots", "convres"];
+  }
+  return ["recap"];
+}
+function openFlow(kind, preset = {}) {
+  ui.flow = { kind, i: 0, d: { date: L.today(), photos: [], ...preset } };
+  if (preset.lot !== undefined && kind === "note") ui.flow.d.lotFixed = true;
+  renderFlow();
+}
+function renderFlow() {
+  const f = ui.flow;
+  const steps = flowSteps(f);
+  f.i = Math.min(f.i, steps.length - 1);
+  const step = steps[f.i];
+  const dots = steps.map((_, k) => `<i class="${k === f.i ? "on" : k < f.i ? "ok" : ""}"></i>`).join("");
+  const top = `<div class="fl-top">${f.i ? `<button class="iconbtn sm" data-a="fl-back" aria-label="Retour">${ic("chevron-left")}</button>` : `<span></span>`}<div class="sdots" style="margin:0">${dots}</div><span></span></div>`;
+  const body = flowBody(step, f);
+  if (ui.sheet?.type === "flow" && ui.sheet.el?.isConnected) {
+    ui.sheet.el.querySelector(".sb").innerHTML = top + `<div class="fl">${body}</div>`;
+    ui.sheet.el.querySelector(".sheet").scrollTo(0, 0);
+  } else openSheet(FLOW_TITLE[f.kind] || "Ajouter", top + `<div class="fl">${body}</div>`, { type: "flow" });
+  if (step === "montant") setTimeout(() => updAmount(), 0);
+}
+const flowNext = () => { sfx("step"); ui.flow.i++; renderFlow(); };
+function flowBody(step, f) {
+  const d = f.d;
+  const H = (t, s = "") => `<h4 class="fl-q">${esc(t)}</h4>${s ? `<p class="fl-s">${esc(s)}</p>` : ""}`;
+  const contBtn = (label = "Continuer") => `<button class="btn primary wide" data-a="fl-cont">${esc(label)} ${ic("arrow-right")}</button>`;
+  switch (step) {
+    case "lot": {
+      const lots = engine.settings().lots;
+      const used = new Set(store.live("artisan").map((a) => a.lot));
+      const ordered = [...lots.filter((l) => used.has(l)), ...lots.filter((l) => !used.has(l))];
+      return H("Quel secteur ?") + `<div class="pick3">${f.kind === "note" ? `<button class="pk" data-a="fl-set" data-k="lot" data-v=""><span class="pki c-gray">${ic("home")}</span><span>Tout le chantier</span></button>` : ""}${ordered.map((l) => `<button class="pk ${d.lot === l ? "on" : ""}" data-a="fl-set" data-k="lot" data-v="${esc(l)}"><span class="pki c-${lotColor(l)}">${lotVisual(l)}</span><span>${esc(l)}</span></button>`).join("")}</div>`;
+    }
+    case "artisan": {
+      const all = store.live("artisan");
+      const here = all.filter((a) => a.lot === d.lot), others = all.filter((a) => a.lot !== d.lot).sort((a, b) => a.name.localeCompare(b.name));
+      const tile = (a) => `<button class="person ${d.supplier === a.name ? "on" : ""}" data-a="fl-set" data-k="supplier" data-v="${esc(a.name)}">${avatar(a.name, a.lot, 54)}<b>${esc(a.name)}</b></button>`;
+      return H("Quel artisan ?", d.lot ? d.lot : "") + `<div class="people">${here.map(tile).join("")}<button class="person newp" data-a="fl-new">${`<span class="av" style="--s:54px"><span class="av-shop c-gray">${ic("plus")}</span></span>`}<b>Nouveau</b></button></div>
+        <div class="fl-new" hidden><div class="acts"><input id="flNew" placeholder="Nom de l'artisan ou de l'entreprise" autocomplete="off"><button class="primary" data-a="fl-newok">OK</button></div></div>
+        ${others.length ? `<details class="fl-more"><summary>${ic("users")} Autres artisans (${others.length})</summary><div class="people">${others.map(tile).join("")}</div></details>` : ""}`;
+    }
+    case "facture": {
+      const list = unpaidFor(d.supplier);
+      return H("C'est pour quelle facture ?", d.supplier) + `<div class="list">${list.map((x) => `<div class="row" data-a="fl-set" data-k="invoiceId" data-v="${x.id}"><div class="t"><b>${esc(x.title)}</b><span>${esc([x.number, L.shortDate(x.date)].filter(Boolean).join(" · "))}</span></div><div class="amount">${L.eur(L.netOf(x))}</div></div>`).join("")}</div>
+        <button class="btn wide" style="margin-top:12px" data-a="fl-set" data-k="invoiceId" data-v="">Un autre paiement (acompte, espèces…)</button>`;
+    }
+    case "montant": {
+      const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "del"];
+      return H(f.kind === "paiement" ? "Combien ?" : "Quel montant TTC ?", d.supplier || "") + `<div class="amount-big" id="amtBig">0 €</div>
+        <div class="keypad">${keys.map((k) => `<button data-a="fl-key" data-v="${k}">${k === "del" ? ic("arrow-back-up") : k}</button>`).join("")}</div>${contBtn()}`;
+    }
+    case "date": {
+      const t = L.today(), y = L.addDays(t, -1), dm = L.addDays(t, 1);
+      const opts = f.kind === "rdv" ? [["Demain", dm], ["Après-demain", L.addDays(t, 2)], ["Dans une semaine", L.addDays(t, 7)]] : [["Aujourd'hui", t], ["Hier", y], ["Avant-hier", L.addDays(t, -2)]];
+      return H(f.kind === "rdv" ? "Quel jour ?" : "Quand ?") + `<div class="choices">${opts.map(([l, v]) => `<button class="ch st-${d.date === v ? "neutral on" : "neutral"}" data-a="fl-set" data-k="date" data-v="${v}">${ic("calendar")}<span>${l}</span></button>`).join("")}</div>
+        <div class="acts" style="margin-top:12px"><input type="date" id="flDate" value="${esc(d.date || "")}" aria-label="Autre date"><button class="primary" data-a="fl-date">OK</button></div>`;
+    }
+    case "payer": {
+      const ppl = [...new Set([...membersList(), ...L.payersOf(store.all())])].slice(0, 8);
+      return H("Qui a payé ?") + `<div class="people">${ppl.map((p) => `<button class="person ${d.paidBy === p ? "on" : ""}" data-a="fl-set" data-k="paidBy" data-v="${esc(p)}">${membersList().includes(p) ? personAvatar(p, membersList().indexOf(p), 54) : avatar(p, "", 54, false)}<b>${esc(p)}</b></button>`).join("")}</div>
+        <div class="acts" style="margin-top:12px"><input id="flPayer" placeholder="Quelqu'un d'autre"><button class="primary" data-a="fl-payer">OK</button></div>`;
+    }
+    case "mode":
+      return H("Comment ?") + `<div class="pick2">${MODES.map(([k, icon, l]) => `<button class="ch st-neutral ${d.paidHow === k ? "on" : ""}" data-a="fl-set" data-k="paidHow" data-v="${k}">${ic(icon)}<span>${l}</span></button>`).join("")}</div>`;
+    case "paye":
+      return H("Elle est déjà payée ?") + `<div class="choices">${ch("payee", "circle-check", "Oui, payée", `data-a="fl-set" data-k="status" data-v="payee"`)}${ch("a_payer", "clock", "À payer", `data-a="fl-set" data-k="status" data-v="a_payer"`)}${ch("reglee_direct", "cash", "En direct", `data-a="fl-set" data-k="status" data-v="reglee_direct"`)}</div>`;
+    case "suivi":
+      return H("Le numéro de suivi", "Copie-le depuis le mail ou le SMS d'expédition.") + `<div class="field"><input id="flTrack" value="${esc(d.trackingNumber || "")}" placeholder="6A12345678901" autocapitalize="characters" autocomplete="off"></div>
+        <div class="acts"><button data-a="fl-paste">${ic("clipboard-text")} Coller</button></div>${contBtn()}`;
+    case "magasin": {
+      const shops = [...new Set(L.currentDocs(store.all()).filter((x) => x.kind === "commande" && x.supplier).map((x) => x.supplier))].slice(0, 6);
+      return H("Où as-tu commandé ?") + `${shops.length ? `<div class="pick2">${shops.map((x) => `<button class="ch st-neutral" data-a="fl-set" data-k="shop" data-v="${esc(x)}">${ic("building-store")}<span>${esc(x)}</span></button>`).join("")}</div>` : ""}
+        <div class="field" style="margin-top:12px"><input id="flShop" value="${esc(d.shop || "")}" placeholder="Leroy Merlin, Amazon…"></div>
+        <div class="field"><input id="flWhat" value="${esc(d.what || "")}" placeholder="Ce qui est commandé (facultatif)"></div>${contBtn()}`;
+    }
+    case "quoi": {
+      const sugg = ["Réunion de chantier", "Passage d'un artisan", "Livraison", "Visite du maître d'œuvre", "Réception des travaux", "Rendez-vous banque"];
+      return H("C'est quoi ?") + `<div class="pick2">${sugg.map((x) => `<button class="ch st-neutral" data-a="fl-set" data-k="title" data-v="${esc(x)}">${ic("calendar-event")}<span>${esc(x)}</span></button>`).join("")}</div>
+        <div class="acts" style="margin-top:12px"><input id="flTitle" placeholder="Autre chose…"><button class="primary" data-a="fl-title">OK</button></div>`;
+    }
+    case "heure": {
+      const hrs = ["08:00", "09:00", "10:00", "11:00", "14:00", "15:00", "16:00", "17:00"];
+      return H("À quelle heure ?") + `<div class="pick4">${hrs.map((x) => `<button class="ch st-neutral" data-a="fl-set" data-k="time" data-v="${x}"><span>${x.replace(":00", " h")}</span></button>`).join("")}</div>
+        <button class="btn wide" style="margin-top:12px" data-a="fl-set" data-k="time" data-v="">Sans heure précise</button>`;
+    }
+    case "photos":
+      return H("Photos et note", d.lot || "Tout le chantier") + `<label class="btn primary wide" for="photoIn">${ic("photo")} Prendre ou choisir des photos</label>
+        ${d.photos.length ? `<div class="jn-ph big">${d.photos.map((p, i) => `<button data-a="fl-rmphoto" data-v="${i}" aria-label="Retirer"><img src="${p.thumb}" alt=""><span>${ic("x")}</span></button>`).join("")}</div>` : ""}
+        <div class="field" style="margin-top:12px"><textarea id="flText" placeholder="Une note : ce qui est fait, ce qui ne va pas, une question pour l'artisan…">${esc(d.text || "")}</textarea></div>${contBtn()}`;
+    case "texte":
+      return H("Qu'est-ce qui ne va pas ?", "Un point par souci. Tu pourras en ajouter d'autres ensuite.") + `<div class="field"><select id="flLot"><option value="">Secteur concerné (facultatif)</option>${engine.settings().lots.map((l) => `<option ${d.lot === l ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+        <div class="field"><textarea id="flText" style="min-height:140px" placeholder="Il ne vient jamais vérifier les finitions…">${esc(d.text || "")}</textarea></div>${contBtn()}`;
+    case "shots":
+      return H("Les captures d'écran", "SMS, WhatsApp, mail : ChatGPT lit l'échange, résume la situation et te propose quoi faire.") + `<label class="btn primary wide" for="photoIn">${ic("photo")} Choisir les captures</label>
+        ${d.photos.length ? `<div class="jn-ph big">${d.photos.map((p, i) => `<button data-a="fl-rmphoto" data-v="${i}" aria-label="Retirer"><img src="${p.thumb}" alt=""><span>${ic("x")}</span></button>`).join("")}</div>` : ""}
+        <div class="field" style="margin-top:12px"><textarea id="flText" placeholder="Une précision (facultatif) : ce qui te tracasse, ce que tu attends…">${esc(d.text || "")}</textarea></div>
+        <button class="btn primary wide" data-a="conv-run">${ic("sparkles")} Analyser</button>`;
+    case "convres": return convResult(f);
+    case "recap": return flowRecap(f);
+  }
+  return "";
+}
+function convResult(f) {
+  const r = f.d.result;
+  if (!r) return `<div class="empty">${ic("loader-2", "spin")}<b>ChatGPT lit la conversation…</b>Quelques secondes.</div>`;
+  const tone = { calme: ["Calme", "green"], tendu: ["Tendu", "amber"], urgent: ["Urgent", "red"] }[r.tone] || ["", "gray"];
+  const KIND = { rappel: ["bell-ringing", "violet"], "rendez-vous": ["calendar-event", "coral"], paiement: ["cash", "teal"], a_faire: ["check", "blue"] };
+  return `<div class="recap"><div class="rc-who">${r.who ? avatar(r.who, r.lot, 56) : `<span class="av" style="--s:56px"><span class="av-shop c-blue">${ic("message-circle")}</span></span>`}<div><b>${esc(r.who || "Conversation")}</b><span>${esc(r.lot && r.lot !== "?" ? r.lot : "")}</span></div>${pill(tone[0], tone[1])}</div>
+      <div class="rc-text">${esc(r.summary)}</div></div>
+    <div class="summary" style="color:var(--ink)">${ic("sparkles")}<span>${esc(r.advice)}</span></div>
+    ${r.actions.length ? `<div class="section"><h2>À ne pas oublier</h2></div><div class="list">${r.actions.map((a, i) => { const k = KIND[a.kind] || KIND.a_faire; return `<label class="row" style="cursor:pointer"><input type="checkbox" class="cv-act" data-i="${i}" checked style="width:22px;height:22px;accent-color:var(--violet)"><span class="thumb c-${k[1]}" style="width:38px;height:38px;font-size:19px;border-radius:12px">${ic(k[0])}</span><div class="t"><b style="white-space:normal">${esc(a.title)}</b><span>${esc(a.date ? L.longDate(a.date) + (a.time ? " · " + a.time : "") : "dans 3 jours (à ajuster)")}</span></div></label>`; }).join("")}</div>
+      <button class="btn primary wide" style="margin-top:10px" data-a="conv-add">${ic("calendar-plus")} Ajouter à l'agenda</button>` : ""}
+    ${r.reply ? `<div class="section"><h2>Réponse proposée${r.reply_to ? " à " + esc(r.reply_to) : ""}</h2></div><div class="pv"><pre>${esc(r.reply)}</pre></div>
+      <div class="choices" style="margin-top:10px">${ch("violet", "copy", "Copier", `data-a="copy" data-v="${esc(r.reply)}"`)}${ch("neutral", "refresh", "Autre version", `data-a="conv-run"`)}</div>` : ""}
+    <button class="btn wide" style="margin-top:12px" data-a="conv-keep">${ic("photo")} Garder dans le journal du chantier</button>`;
+}
+function flowRecap(f) {
+  const d = f.d;
+  const inv = d.invoiceId ? store.get(d.invoiceId) : null;
+  const row = (icon, label, v) => v ? `<div class="rc-row">${ic(icon)}<span>${esc(label)}</span><b>${esc(v)}</b></div>` : "";
+  let who = d.supplier ? `<div class="rc-who">${avatar(d.supplier, d.lot, 64)}<div><b>${esc(d.supplier)}</b><span>${esc(d.lot || "")}</span></div></div>` : "";
+  let rows = "", label = "Enregistrer";
+  if (f.kind === "paiement") {
+    rows = row("receipt", "Facture", inv ? inv.title : "") + row("coin-euro", "Montant", L.eur(inv ? L.netOf(inv) : L.num(d.amount))) + row("calendar", "Date", L.longDate(d.date)) + row("user", "Payé par", d.paidBy) + row("wallet", "Comment", (MODES.find((m) => m[0] === d.paidHow) || [])[2]);
+    label = "Enregistrer le paiement";
+  } else if (f.kind === "facture" || f.kind === "devis") {
+    rows = row("coin-euro", "Montant TTC", L.eur(L.num(d.amount))) + row("calendar", "Date", L.longDate(d.date)) + (f.kind === "facture" ? row("circle-check", "Statut", L.STATUS[d.status || "a_payer"].label) : "");
+  } else if (f.kind === "colis") {
+    who = `<div class="rc-who"><span class="av" style="--s:64px"><span class="av-shop c-amber">${ic("truck-delivery")}</span></span><div><b>${esc(d.shop || "Colis")}</b><span>${esc(d.what || "")}</span></div></div>`;
+    rows = row("truck-delivery", L.carrierOf(d.trackingNumber, "").name, d.trackingNumber) + row("arrow-back-up", "Retour", "14 jours après réception (à confirmer)");
+  } else if (f.kind === "rdv") {
+    who = `<div class="rc-who"><span class="av" style="--s:64px"><span class="av-shop c-violet">${ic("calendar-event")}</span></span><div><b>${esc(d.title || "Rendez-vous")}</b></div></div>`;
+    rows = row("calendar", "Jour", L.longDate(d.date)) + row("clock", "Heure", d.time ? d.time.replace(":", " h ") : "");
+  } else if (f.kind === "note") {
+    who = `<div class="rc-who"><span class="av" style="--s:64px"><span class="av-shop c-coral">${ic("photo")}</span></span><div><b>${esc(d.lot || "Tout le chantier")}</b><span>${d.photos.length} photo${d.photos.length > 1 ? "s" : ""}</span></div></div>`;
+    rows = d.text ? `<div class="rc-text">${esc(d.text)}</div>` : "";
+  } else if (f.kind === "grief") {
+    who = `<div class="rc-who"><span class="av" style="--s:64px"><span class="av-shop c-red">${ic("alert-triangle")}</span></span><div><b>Maître d'œuvre</b><span>${esc(d.lot || "")}</span></div></div>`;
+    rows = `<div class="rc-text">${esc(d.text || "")}</div>`;
+    label = "Ajouter à la liste";
+  }
+  return `<h4 class="fl-q">On enregistre ?</h4><div class="recap">${who}${rows}</div><button class="btn primary wide" data-a="fl-save">${ic("check")} ${esc(label)}</button>`;
+}
+function updAmount() {
+  const el = $("#amtBig");
+  if (!el) return;
+  const v = ui.flow.d.amount || "";
+  el.textContent = v ? `${v.replace(/\B(?=(\d{3})+(?!\d))/g, " ")} €` : "0 €";
+  el.classList.toggle("empty", !v);
+}
+async function flowSave() {
+  const f = ui.flow, d = f.d, me = store.local().prenom || "";
+  if (f.kind === "paiement") {
+    if (d.invoiceId) {
+      remember("paiement", [d.invoiceId]);
+      await store.put({ id: d.invoiceId, status: d.paidHow === "especes" ? "reglee_direct" : "payee", paidDate: d.date, paidBy: d.paidBy || null, paidHow: d.paidHow || null });
+    } else {
+      const id = await engine.addManual({ kind: "paiement", status: "reglee_direct", supplier: d.supplier, lot: d.lot, ttc: L.num(d.amount), date: d.date, paidDate: d.date, paidBy: d.paidBy || null, paidHow: d.paidHow || null, title: `Paiement ${(MODES.find((m) => m[0] === d.paidHow) || [, , "direct"])[2].toLowerCase()}` });
+      rememberNew("paiement", id);
+    }
+    sfx("cash");
+  } else if (f.kind === "facture" || f.kind === "devis") {
+    const id = await engine.addManual({ kind: f.kind, supplier: d.supplier, lot: d.lot, ttc: L.num(d.amount), date: d.date, status: f.kind === "devis" ? "en_attente" : d.status || "a_payer", paidDate: d.status === "payee" || d.status === "reglee_direct" ? d.date : null, title: f.kind === "devis" ? `Devis ${d.lot || ""}`.trim() : `Facture ${d.lot || ""}`.trim() });
+    rememberNew(f.kind, id); sfx("yes");
+  } else if (f.kind === "colis") {
+    const c = L.carrierOf(d.trackingNumber, "");
+    const id = await engine.addManual({ kind: "commande", title: d.what || `Colis ${d.shop || ""}`.trim(), supplier: d.shop || "", trackingNumber: (d.trackingNumber || "").replace(/\s/g, "") || null, carrier: c.name, delivery: "a_livrer", online: true, returnDays: 14, returnDefault: true, status: "payee", date: L.today() });
+    rememberNew("colis", id); sfx("yes");
+  } else if (f.kind === "rdv") {
+    const id = store.uid("e");
+    await store.put({ id, type: "event", title: d.title || "Rendez-vous", date: d.date, time: d.time || null, createdAt: Date.now() });
+    rememberNew("rendez-vous", id); sfx("yes");
+  } else if (f.kind === "note") {
+    const files = [], thumbs = [];
+    for (const p of d.photos) { const fid = store.uid("f"); await store.putBlob(fid, p.file); files.push({ id: fid, name: p.file.name || "photo.jpg", mime: p.file.type || "image/jpeg", size: p.file.size }); thumbs.push(p.thumb); }
+    const id = store.uid("n");
+    await store.put({ id, type: "note", lot: d.lot || "", text: (d.text || "").trim(), files, thumbs, date: L.today(), author: me, createdAt: Date.now() });
+    rememberNew("photo ou note", id); sfx("pop");
+  } else if (f.kind === "grief") {
+    const id = store.uid("g");
+    await store.put({ id, type: "grief", lot: d.lot || "", text: (d.text || "").trim(), date: L.today(), author: me, status: "ouvert", createdAt: Date.now() });
+    rememberNew("souci ajouté", id); sfx("pop");
+    closeSheet(); openGriefs(); return;
+  }
+  const back = ui.flow.back;
+  closeSheet();
+  toast("C'est noté", "check");
+  if (back) back();
+}
+
+// ---------- ce qui ne va pas avec le maître d'œuvre ----------
+function openGriefs() { openSheet("Maître d'œuvre : ce qui ne va pas", griefsBody(), { type: "griefs" }); }
+function griefsBody() {
+  const gs = store.live("grief").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const an = store.get("moe-analysis");
+  const contract = store.live("contract")[0];
+  const res = an && !an.deleted ? an.result : null;
+  const byRef = Object.fromEntries((res?.items || []).map((x) => [x.ref, x]));
+  const AS = { fonde: ["Fondé", "red"], a_verifier: ["À vérifier", "amber"], hors_contrat: ["Hors contrat", "gray"] };
+  let h = `<div class="card moe-c">${contract ? `<div class="rc-row">${ic("file-text")}<span>Contrat</span><b>${esc(contract.name)}</b></div>` : `<div class="small muted">Ajoute le contrat du maître d'œuvre (PDF ou photos) : ChatGPT comparera chaque souci avec ce qu'il a signé.</div>`}
+    <label class="btn wide" for="contractIn" style="margin-top:10px">${ic("upload")} ${contract ? "Remplacer le contrat" : "Ajouter le contrat"}</label></div>`;
+  if (res) h += `<div class="summary" style="color:var(--ink)">${ic("sparkles")}<span>${esc(res.summary)}</span></div>`;
+  h += `<div class="section"><h2>Les soucis</h2><span class="count">${gs.length}</span></div>`;
+  h += gs.length ? gs.map((g, i) => {
+    const r = byRef[g.id];
+    const a = r ? AS[r.assessment] : null;
+    return `<div class="grief ${g.status === "regle" ? "solved" : ""}"><div class="gh"><b class="gn">${i + 1}</b><div class="gt">${esc(g.text)}<small>${esc([g.lot, L.shortDate(g.date)].filter(Boolean).join(" · "))}</small></div></div>
+      ${r ? `<div class="ga">${pill(a[0], a[1])}${r.priority === "haute" ? pill("Priorité haute", "red") : ""}${r.clause ? `<span class="small muted">${esc(r.clause)}</span>` : ""}</div>
+        ${r.contract_says ? `<div class="gs">${ic("file-text")}<span>${esc(r.contract_says)}</span></div>` : ""}<div class="gs adv">${ic("sparkles")}<span>${esc(r.advice)}</span></div>${r.evidence ? `<div class="gs">${ic("photo")}<span>${esc(r.evidence)}</span></div>` : ""}` : ""}
+      <div class="choices" style="margin-top:10px">${ch("payee", "check", g.status === "regle" ? "Réglé" : "C'est réglé", P(g.id, { status: g.status === "regle" ? "ouvert" : "regle" }), g.status === "regle")}${ch("refuse", "trash", "Retirer", `data-a="del" data-id="${g.id}"`)}</div></div>`;
+  }).join("") : `<div class="muted small" style="margin:0 4px">Rien pour l'instant. Ajoute les points un par un.</div>`;
+  h += `<button class="btn wide" style="margin-top:12px" data-a="flow" data-kind="grief">${ic("plus")} Ajouter un souci</button>`;
+  if (gs.length) h += `<button class="btn primary wide" style="margin-top:10px" data-a="grief-run">${ic("sparkles")} ${res ? "Refaire l'analyse" : "Analyser avec ChatGPT"}</button>`;
+  if (res?.next_steps?.length) h += `<div class="section"><h2>Les étapes conseillées</h2></div><div class="howto">${res.next_steps.map((x, i) => `<div><b class="n">${i + 1}</b><span>${esc(x)}</span></div>`).join("")}</div>`;
+  if (res?.letter) h += `<div class="section"><h2>Courrier proposé</h2></div><div class="pv"><pre>${esc(res.letter)}</pre></div><button class="btn wide" style="margin-top:10px" data-a="copy" data-v="${esc(res.letter)}">${ic("copy")} Copier le courrier</button>`;
+  h += `<div class="small muted" style="margin:14px 4px">Ces conseils aident à préparer l'échange : ce n'est pas un avis d'avocat.</div>`;
+  return h;
+}
+async function runGriefs(btn) {
+  const gs = store.live("grief").filter((g) => g.status !== "regle");
+  if (!gs.length) return toast("Aucun souci ouvert à analyser", "info-circle");
+  if (!ai.hasEngine(engine.cfg())) { toast("Branche d'abord ChatGPT", "sparkles"); return openSetup("ai"); }
+  btn.innerHTML = `${ic("loader-2", "spin")} ChatGPT lit le contrat…`;
+  btn.disabled = true;
+  try {
+    const c = store.live("contract")[0];
+    let parts = [];
+    if (c?.files?.[0]) {
+      const f = c.files[0];
+      const blob = await engine.fileBlob(f);
+      if (blob) parts = await ingest.partsFor(ingest.typeOf({ name: f.name, type: f.mime }), blob, f.name);
+    }
+    const res = await ai.analyseGriefs(parts, gs, engine.cfg());
+    await store.put({ id: "moe-analysis", type: "meta", result: res, at: Date.now() });
+    sfx("done");
+  } catch (e) { sfx("error"); toast(e.message === "NO_KEY" ? "Branche d'abord ChatGPT" : e.message, "alert-triangle"); }
+  if (ui.sheet?.type === "griefs") ui.sheet.el.querySelector(".sb").innerHTML = griefsBody();
+}
+
+Object.assign(actions, {
+  undo: () => undo(),
+  who: () => openSetup("hello"),
+  "setup-me": (el) => { store.saveLocal({ prenom: el.dataset.v }); sfx("yes"); openSetup(el.dataset.next); },
+  "deck-swipe": (el) => deckFly(Number(el.dataset.dir)),
+  "deck-do": (el) => deckFly(Number(el.dataset.dir), JSON.parse(el.dataset.spec)),
+  "deck-date": (el) => {
+    const v = L.validDate($("#deckDate")?.value);
+    if (!v) { sfx("error"); return toast("Choisis une date", "calendar"); }
+    deckFly(1, el.dataset.kind === "ask" ? { a: "ask", v } : { p: { dueDate: v } });
+  },
+  flow: (el) => openFlow(el.dataset.kind, el.dataset.lot !== undefined ? { lot: el.dataset.lot } : {}),
+  "fl-back": () => { sfx("back"); ui.flow.i = Math.max(0, ui.flow.i - 1); renderFlow(); },
+  "fl-set": (el) => {
+    const d = ui.flow.d, k = el.dataset.k, v = el.dataset.v;
+    d[k] = v;
+    if (k === "lot" && ui.flow.kind !== "note") delete d.supplier;
+    if (k === "supplier") delete d.invoiceId;
+    if (k === "invoiceId" && v) { const inv = store.get(v); d.amount = String(L.netOf(inv)).replace(".", ","); }
+    if (k === "shop") { const i2 = $("#flShop"); if (i2) i2.value = v; return; }
+    flowNext();
+  },
+  "fl-new": () => { const b = $(".fl-new"); b.hidden = false; $("#flNew").focus(); },
+  "fl-newok": async () => {
+    const v = ($("#flNew")?.value || "").trim();
+    if (!v) return;
+    await engine.upsertArtisan(v, null, ui.flow.d.lot, false);
+    ui.flow.d.supplier = v; delete ui.flow.d.invoiceId;
+    flowNext();
+  },
+  "fl-key": (el) => {
+    const d = ui.flow.d, k = el.dataset.v;
+    let v = d.amount || "";
+    if (k === "del") v = v.slice(0, -1);
+    else if (k === ",") { if (!v.includes(",")) v = (v || "0") + ","; }
+    else if (!(v.includes(",") && v.split(",")[1].length >= 2) && v.length < 9) v = v === "0" ? k : v + k;
+    d.amount = v;
+    sfx("key");
+    updAmount();
+  },
+  "fl-cont": () => {
+    const f = ui.flow, step = flowSteps(f)[f.i], d = f.d;
+    if (step === "montant" && !(L.num(d.amount) > 0)) { sfx("error"); return toast("Indique un montant", "coin-euro"); }
+    if (step === "suivi") { d.trackingNumber = ($("#flTrack")?.value || "").trim(); if (!d.trackingNumber) { sfx("error"); return toast("Indique le numéro de suivi", "truck-delivery"); } }
+    if (step === "magasin") { d.shop = ($("#flShop")?.value || "").trim(); d.what = ($("#flWhat")?.value || "").trim(); }
+    if (step === "photos") { d.text = $("#flText")?.value || ""; if (!d.photos.length && !d.text.trim()) { sfx("error"); return toast("Ajoute une photo ou une note", "photo"); } }
+    if (step === "texte") { d.text = $("#flText")?.value || ""; d.lot = $("#flLot")?.value || ""; if (!d.text.trim()) { sfx("error"); return toast("Décris le souci en quelques mots", "pencil"); } }
+    flowNext();
+  },
+  "fl-date": () => { const v = L.validDate($("#flDate")?.value); if (!v) return toast("Choisis une date", "calendar"); ui.flow.d.date = v; flowNext(); },
+  "fl-payer": () => { const v = ($("#flPayer")?.value || "").trim(); if (!v) return; ui.flow.d.paidBy = v; flowNext(); },
+  "fl-title": () => { const v = ($("#flTitle")?.value || "").trim(); if (!v) return; ui.flow.d.title = v; flowNext(); },
+  "fl-paste": async () => { try { const t = await navigator.clipboard.readText(); $("#flTrack").value = t.trim(); } catch { toast("Colle le numéro avec un appui long dans la case", "clipboard-text"); } },
+  "fl-rmphoto": (el) => { ui.flow.d.text = $("#flText")?.value || ""; ui.flow.d.photos.splice(Number(el.dataset.v), 1); renderFlow(); },
+  "fl-save": () => flowSave(),
+  griefs: () => openGriefs(),
+  "conv-run": async () => {
+    const f = ui.flow, d = f.d;
+    d.text = $("#flText")?.value ?? d.text ?? "";
+    if (!d.photos.length) { sfx("error"); return toast("Ajoute au moins une capture", "photo"); }
+    if (!ai.hasEngine(engine.cfg())) { toast("Branche d'abord ChatGPT", "sparkles"); return openSetup("ai"); }
+    d.result = null; f.i = 1; renderFlow();
+    try { d.result = await engine.analyseConversation(d.photos.map((p) => p.file), d.text); sfx("done"); }
+    catch (e) { sfx("error"); toast(e.message === "NO_KEY" ? "Branche d'abord ChatGPT" : e.message, "alert-triangle"); f.i = 0; }
+    if (ui.flow === f) renderFlow();
+  },
+  "conv-add": async () => {
+    const r = ui.flow.d.result;
+    const picked = [...document.querySelectorAll(".cv-act:checked")].map((x) => r.actions[Number(x.dataset.i)]);
+    if (!picked.length) return toast("Coche au moins une action", "check");
+    const ids = [];
+    for (const a of picked) {
+      const id = store.uid("e");
+      await store.put({ id, type: "event", title: a.title, date: L.validDate(a.date) || L.addDays(L.today(), 3), time: a.time && /^\d{1,2}:\d{2}$/.test(a.time) ? a.time.padStart(5, "0") : null, createdAt: Date.now() });
+      ids.push(id);
+    }
+    undoStack.push({ label: "rappels", snap: ids.map((id) => ({ id, __new: true })) }); showUndo();
+    sfx("yes");
+    toast(`${picked.length} rappel${picked.length > 1 ? "s" : ""} dans l'agenda`, "calendar-plus");
+  },
+  "conv-keep": async () => {
+    const d = ui.flow.d, r = d.result;
+    const files = [], thumbs = [];
+    for (const p of d.photos) { const fid = store.uid("f"); await store.putBlob(fid, p.file); files.push({ id: fid, name: p.file.name || "capture.png", mime: p.file.type || "image/png", size: p.file.size }); thumbs.push(p.thumb); }
+    const lots = engine.settings().lots;
+    const id = store.uid("n");
+    await store.put({ id, type: "note", lot: lots.includes(r?.lot) ? r.lot : "", text: [r?.who ? "Conversation avec " + r.who : "Conversation", r?.summary].filter(Boolean).join(" : "), files, thumbs, date: L.today(), author: store.local().prenom || "", createdAt: Date.now() });
+    rememberNew("conversation gardée", id);
+    sfx("pop");
+    toast("Gardée dans le journal", "photo");
+  },
+  "grief-run": (el) => runGriefs(el),
+});
+
+$("#photoIn").addEventListener("change", async (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  if (!ui.flow) return;
+  ui.flow.d.text = $("#flText")?.value || ui.flow.d.text || "";
+  for (const f of files) {
+    try { ui.flow.d.photos.push({ file: f, thumb: await ingest.imageThumb(f, 420) }); }
+    catch { toast(`${f.name} : photo illisible`, "alert-triangle"); }
+  }
+  sfx("pop");
+  renderFlow();
+});
+$("#contractIn").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  const fid = store.uid("f");
+  await store.putBlob(fid, f);
+  for (const c of store.live("contract")) await store.put({ id: c.id, deleted: true });
+  await store.put({ id: store.uid("c"), type: "contract", name: f.name, files: [{ id: fid, name: f.name, mime: f.type || "application/pdf", size: f.size }], createdAt: Date.now() });
+  sfx("pop");
+  toast("Contrat ajouté", "file-text");
+  if (ui.sheet?.type === "griefs") ui.sheet.el.querySelector(".sb").innerHTML = griefsBody();
+});
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-a]");
+  if (!el) return;
+  const a = el.dataset.a;
+  if (/^(deck-|fl-key|fl-set|fl-back|fl-cont|fl-save|patch|undo|del|setup-me)/.test(a)) return;
+  sfx("tap");
+}, true);
+document.addEventListener("change", (e) => {
+  const el = e.target.closest("[data-c=deck-lot]");
+  if (!el || !el.value) return;
+  const card = el.closest(".swipe.top");
+  const isMail = card && store.get(card.dataset.id)?.type === "mail";
+  deckFly(1, { p: isMail ? { lot: el.value, lotManual: true, lotAsked: true } : { lot: el.value, lotManual: true } });
+});
+
 // ---------- mise en route pas à pas ----------
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -1052,10 +1653,12 @@ function setupBody(step, next) {
   const cont = (label = "Continuer") => `<button class="btn primary wide" data-a="setup-go" data-step="${next}">${esc(label)} ${ic("arrow-right")}</button>`;
   switch (step) {
     case "hello":
-      return `${big("sparkles", "violet")}<h4>Bienvenue dans Tête libre</h4>
-        <p>Je vais t'aider à tout mettre en place, étape par étape. Tu peux passer ce que tu veux et y revenir dans les réglages.</p>
-        <div class="field"><label>Ton prénom</label><input id="setName" value="${esc(l.prenom || "")}" placeholder="Floriane" autocomplete="given-name"></div>
-        <button class="btn primary wide" data-a="setup-name" data-enter data-next="${next}">C'est parti ${ic("arrow-right")}</button>`;
+      return `<div class="big c-violet">${ICON_APP()}</div><h4>Bienvenue dans Tête libre</h4>
+        <p>Je vais t'aider à tout mettre en place, étape par étape. D'abord : qui es-tu ?</p>
+        <div class="people" style="grid-template-columns:repeat(2,minmax(0,1fr));width:100%">${membersList().map((m, i) => `<button class="person big-person" data-a="setup-me" data-v="${esc(m)}" data-next="${next}">${personAvatar(m, i, 72)}<b>${esc(m)}</b></button>`).join("")}</div>
+        <details style="width:100%"><summary class="skip" style="list-style:none;text-align:center">Quelqu'un d'autre</summary>
+        <div class="field" style="margin-top:8px"><input id="setName" placeholder="Ton prénom" autocomplete="given-name"></div>
+        <button class="btn primary wide" data-a="setup-name" data-enter data-next="${next}">C'est moi ${ic("arrow-right")}</button></details>`;
     case "sync":
       if (sync.isOn()) return `${big("cloud", "teal")}<h4>Tu es connectée</h4><p>${esc(sync.status().email || "")} : tes données sont les mêmes sur tous tes appareils.</p>${cont()}`;
       return `${big("cloud", "teal")}<h4>Retrouver tes données partout</h4>

@@ -8,7 +8,8 @@
  "styles": {
   "icon": "Icône illustrée pour une application mobile de suivi de chantier. Style : illustration plate moderne et douce, formes arrondies, volumes légers avec un dégradé discret, contours propres sans trait noir épais, palette lumineuse et gaie (jaune soleil, corail, bleu ciel, vert menthe, lilas), objet unique centré occupant environ 75 % du cadre, légère ombre portée douce sous l'objet, fond transparent. Aucun texte, aucune lettre, aucun chiffre, aucun logo.",
   "head": "Avatar rond pour une application mobile : buste d'un personnage de dessin animé sympathique, de face, grand sourire, yeux expressifs, style illustration plate 2D douce et arrondie, couleurs lumineuses et chaleureuses, cadrage tête et épaules centré, fond transparent. Personnage inventé, pas une personne réelle. Aucun texte, aucun logo, aucune marque.",
-  "app": "Icône d'application iOS, carré plein cadre sans coins arrondis (iOS les arrondit), illustration plate moderne et lumineuse : une petite maison stylisée au toit corail sur un fond crème très clair, une coche verte ronde à côté, sensation de calme et de légèreté. Aucun texte."
+  "app": "Icône d'application iOS, carré plein cadre sans coins arrondis (iOS les arrondit), illustration plate moderne et lumineuse : une petite maison stylisée au toit corail sur un fond crème très clair, une coche verte ronde à côté, sensation de calme et de légèreté. Aucun texte.",
+  "trade": "Avatar rond et drôle pour une application mobile : buste d'un personnage de dessin animé, caricature bienveillante et exagérée de son métier, de face, expression joyeuse et comique, grosse tête, accessoires du métier bien visibles et reconnaissables, style illustration 2D plate, douce et arrondie, couleurs vives et lumineuses, cadrage tête et épaules centré, fond transparent. Personnage inventé, pas une personne réelle. Aucun texte, aucun logo, aucune marque."
  },
  "items": [
   {
@@ -257,6 +258,266 @@
    "prompt": "Icône principale de l'application « Tête libre ».",
    "opaque": true,
    "app": true
+  },
+  {
+   "file": "heads/trade-moe-1",
+   "style": "trade",
+   "prompt": "Un maître d'œuvre avec d'énormes lunettes, un plan roulé géant sous le bras et un crayon derrière chaque oreille."
+  },
+  {
+   "file": "heads/trade-moe-2",
+   "style": "trade",
+   "prompt": "Une maîtresse d'œuvre avec un casque blanc posé de travers, un mètre ruban qui dépasse de sa poche et un plan déplié qui l'enveloppe."
+  },
+  {
+   "file": "heads/trade-etudes-1",
+   "style": "trade",
+   "prompt": "Un ingénieur d'études qui regarde à travers une loupe géante qui grossit son œil, blouse blanche, carotte de terre à la main."
+  },
+  {
+   "file": "heads/trade-etudes-2",
+   "style": "trade",
+   "prompt": "Une ingénieure avec des lunettes à loupes, un thermomètre géant et une planchette pleine de calculs."
+  },
+  {
+   "file": "heads/trade-terrassement-1",
+   "style": "trade",
+   "prompt": "Un terrassier avec un casque en forme de godet de pelleteuse, de la terre sur les joues, pelle sur l'épaule."
+  },
+  {
+   "file": "heads/trade-terrassement-2",
+   "style": "trade",
+   "prompt": "Une conductrice d'engin souriante, casque jaune, tenant une mini pelleteuse comme un jouet."
+  },
+  {
+   "file": "heads/trade-gros-oeuvre-1",
+   "style": "trade",
+   "prompt": "Un maçon costaud avec une brique en équilibre sur la tête et une truelle à la main, un peu de ciment sur le nez."
+  },
+  {
+   "file": "heads/trade-gros-oeuvre-2",
+   "style": "trade",
+   "prompt": "Une maçonne joyeuse avec un casque jaune et un parpaing sous le bras, éclaboussures de mortier."
+  },
+  {
+   "file": "heads/trade-charpente-1",
+   "style": "trade",
+   "prompt": "Un charpentier barbu avec une poutre sur l'épaule et un crayon de charpentier derrière l'oreille, copeaux dans la barbe."
+  },
+  {
+   "file": "heads/trade-charpente-2",
+   "style": "trade",
+   "prompt": "Une couvreuse avec un casque orné de petites tuiles comme une couronne, marteau à la main."
+  },
+  {
+   "file": "heads/trade-conduit-1",
+   "style": "trade",
+   "prompt": "Un ramoneur rigolo couvert de suie avec un chapeau haut-de-forme et un hérisson de ramonage, grand sourire blanc."
+  },
+  {
+   "file": "heads/trade-conduit-2",
+   "style": "trade",
+   "prompt": "Une poêliste avec une petite flamme qui danse au-dessus de son bonnet et un tuyau de poêle sur l'épaule."
+  },
+  {
+   "file": "heads/trade-echafaudage-1",
+   "style": "trade",
+   "prompt": "Un échafaudeur suspendu à un harnais, casque bleu, accroché à un tube d'échafaudage, l'air ravi."
+  },
+  {
+   "file": "heads/trade-echafaudage-2",
+   "style": "trade",
+   "prompt": "Une monteuse d'échafaudage tenant une clé à cliquet, harnais et casque orange."
+  },
+  {
+   "file": "heads/trade-raccordement-1",
+   "style": "trade",
+   "prompt": "Un technicien du réseau électrique avec une prise géante et un compteur sous le bras, cheveux légèrement électrisés."
+  },
+  {
+   "file": "heads/trade-raccordement-2",
+   "style": "trade",
+   "prompt": "Une technicienne avec un casque à visière et une bobine de câble autour du cou."
+  },
+  {
+   "file": "heads/trade-branchements-1",
+   "style": "trade",
+   "prompt": "Un plombier-terrassier avec des tuyaux colorés qui lui sortent de la poche et une plaque d'égout comme bouclier."
+  },
+  {
+   "file": "heads/trade-branchements-2",
+   "style": "trade",
+   "prompt": "Une technicienne réseaux avec un tuyau enroulé autour d'elle comme une écharpe."
+  },
+  {
+   "file": "heads/trade-menuiseries-ext-1",
+   "style": "trade",
+   "prompt": "Un poseur de fenêtres qui passe la tête à travers un cadre de fenêtre, vitres brillantes."
+  },
+  {
+   "file": "heads/trade-menuiseries-ext-2",
+   "style": "trade",
+   "prompt": "Une menuisière qui tient une fenêtre comme un cadre photo autour de son visage."
+  },
+  {
+   "file": "heads/trade-electricite-1",
+   "style": "trade",
+   "prompt": "Un électricien aux cheveux complètement dressés sur la tête comme électrocutés, petits éclairs autour, câble à la main."
+  },
+  {
+   "file": "heads/trade-electricite-2",
+   "style": "trade",
+   "prompt": "Une électricienne avec une ampoule allumée au-dessus de la tête et un tournevis à la main."
+  },
+  {
+   "file": "heads/trade-platrerie-1",
+   "style": "trade",
+   "prompt": "Un plâtrier entièrement saupoudré de plâtre blanc comme un fantôme rigolo, couteau à enduire à la main."
+  },
+  {
+   "file": "heads/trade-platrerie-2",
+   "style": "trade",
+   "prompt": "Une plâtrière avec une plaque de plâtre sur le dos et de la poudre blanche sur le nez."
+  },
+  {
+   "file": "heads/trade-isolation-1",
+   "style": "trade",
+   "prompt": "Un poseur d'isolant avec une coiffure en laine de verre jaune toute bouffante, lunettes de protection."
+  },
+  {
+   "file": "heads/trade-isolation-2",
+   "style": "trade",
+   "prompt": "Une isolatrice emmitouflée dans un rouleau d'isolant comme une couette, thermomètre à la main."
+  },
+  {
+   "file": "heads/trade-clim-pac-1",
+   "style": "trade",
+   "prompt": "Un chauffagiste avec une écharpe, un bonnet et un petit ventilateur de pompe à chaleur sur l'épaule, moitié soleil moitié flocon."
+  },
+  {
+   "file": "heads/trade-clim-pac-2",
+   "style": "trade",
+   "prompt": "Une frigoriste avec des lunettes de soleil et un flocon de neige sur le nez, manomètres à la main."
+  },
+  {
+   "file": "heads/trade-sanitaire-1",
+   "style": "trade",
+   "prompt": "Un plombier moustachu avec une ventouse sur la tête et une clé à molette, gouttes d'eau qui rebondissent."
+  },
+  {
+   "file": "heads/trade-sanitaire-2",
+   "style": "trade",
+   "prompt": "Une plombière en salopette bleue avec un robinet doré et des bulles de savon autour."
+  },
+  {
+   "file": "heads/trade-carrelage-1",
+   "style": "trade",
+   "prompt": "Un carreleur avec une casquette en carreaux de damier et une spatule crantée, genouillères visibles."
+  },
+  {
+   "file": "heads/trade-carrelage-2",
+   "style": "trade",
+   "prompt": "Une carreleuse qui tient un carreau devant elle comme un miroir, croisillons dans les cheveux."
+  },
+  {
+   "file": "heads/trade-parquet-1",
+   "style": "trade",
+   "prompt": "Un parqueteur avec une lame de parquet sur l'épaule et des copeaux de bois dans les cheveux."
+  },
+  {
+   "file": "heads/trade-parquet-2",
+   "style": "trade",
+   "prompt": "Une parqueteuse avec un maillet en caoutchouc et des genouillères, sourire espiègle."
+  },
+  {
+   "file": "heads/trade-peinture-1",
+   "style": "trade",
+   "prompt": "Un peintre couvert de taches de toutes les couleurs, rouleau à la main et casquette en papier journal."
+  },
+  {
+   "file": "heads/trade-peinture-2",
+   "style": "trade",
+   "prompt": "Une peintre avec un pinceau derrière l'oreille et une moustache de peinture accidentelle."
+  },
+  {
+   "file": "heads/trade-menuiseries-int-1",
+   "style": "trade",
+   "prompt": "Un menuisier qui passe la tête par une porte entrouverte, poignée dorée, crayon derrière l'oreille."
+  },
+  {
+   "file": "heads/trade-menuiseries-int-2",
+   "style": "trade",
+   "prompt": "Une menuisière avec un mètre pliant déplié comme une couronne et une porte sous le bras."
+  },
+  {
+   "file": "heads/trade-enduit-1",
+   "style": "trade",
+   "prompt": "Un façadier avec une taloche et un visage moucheté de crépi couleur sable, casquette à l'envers."
+  },
+  {
+   "file": "heads/trade-enduit-2",
+   "style": "trade",
+   "prompt": "Une façadière avec une lisseuse et des éclaboussures d'enduit beige, très fière."
+  },
+  {
+   "file": "heads/trade-photovoltaique-1",
+   "style": "trade",
+   "prompt": "Un installateur solaire avec de grosses lunettes de soleil, un panneau solaire sur le dos comme des ailes et un soleil souriant derrière."
+  },
+  {
+   "file": "heads/trade-photovoltaique-2",
+   "style": "trade",
+   "prompt": "Une installatrice solaire avec une casquette à panneau solaire miniature et un tournevis."
+  },
+  {
+   "file": "heads/trade-cuisine-1",
+   "style": "trade",
+   "prompt": "Un cuisiniste avec une toque de chef et un mètre ruban autour du cou, poignée de placard à la main."
+  },
+  {
+   "file": "heads/trade-cuisine-2",
+   "style": "trade",
+   "prompt": "Une cuisiniste avec un tablier et une casserole fumante, plan de cuisine sous le bras."
+  },
+  {
+   "file": "heads/trade-commune-1",
+   "style": "trade",
+   "prompt": "Un maire jovial avec une écharpe tricolore et un gros tampon officiel."
+  },
+  {
+   "file": "heads/trade-commune-2",
+   "style": "trade",
+   "prompt": "Une maire souriante avec l'écharpe tricolore et une clé de la ville géante."
+  },
+  {
+   "file": "heads/trade-taxes-1",
+   "style": "trade",
+   "prompt": "Un agent des impôts rigolo avec une visière verte et une calculatrice géante."
+  },
+  {
+   "file": "heads/trade-taxes-2",
+   "style": "trade",
+   "prompt": "Une agente avec des lunettes en demi-lune et une pile de formulaires en équilibre."
+  },
+  {
+   "file": "heads/trade-divers-1",
+   "style": "trade",
+   "prompt": "Un homme à tout faire avec une ceinture d'outils énorme et un marteau, clin d'œil."
+  },
+  {
+   "file": "heads/trade-divers-2",
+   "style": "trade",
+   "prompt": "Une bricoleuse avec une caisse à outils et un crayon dans le chignon."
+  },
+  {
+   "file": "heads/shopkeeper-1",
+   "style": "trade",
+   "prompt": "Un vendeur de magasin de bricolage avec un gilet rouge, un carton dans les bras et un grand sourire."
+  },
+  {
+   "file": "heads/shopkeeper-2",
+   "style": "trade",
+   "prompt": "Une livreuse avec un colis empilé jusqu'au menton et une casquette, l'air pressée mais joyeuse."
   }
  ]
 }

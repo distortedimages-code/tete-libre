@@ -74,7 +74,11 @@ export function avatar(name, lot, size = 40, badge = true) {
   const h = hash(n.toLowerCase());
   let img = null;
   if (SET) {
-    if (shop) { const k = /mairie/i.test(n) ? "mairie" : /enedis/i.test(n) ? "energie" : "magasin"; if (SET.shops?.[k]) img = `img/shops/${k}.webp`; }
+    const trade = lot ? SET.heads?.["trade-" + lotEntry(lot)[2]] : null;
+    if (/mairie/i.test(n) && SET.heads?.["trade-commune"]?.length) img = `img/heads/${SET.heads["trade-commune"][h % SET.heads["trade-commune"].length]}.webp`;
+    else if (SHOP.test(n) && SET.heads?.shopkeeper?.length) img = `img/heads/${SET.heads.shopkeeper[h % SET.heads.shopkeeper.length]}.webp`;
+    else if (shop && !trade?.length) { const k = /mairie/i.test(n) ? "mairie" : /enedis/i.test(n) ? "energie" : "magasin"; if (SET.shops?.[k]) img = `img/shops/${k}.webp`; }
+    else if (trade?.length) img = `img/heads/${trade[h % trade.length]}.webp`;
     else {
       const cat = !lot && !badge ? "personne" : SITE.test(lot || "") ? "chantier" : OFFICE.test(lot || "") || OFFICE.test(n) ? "bureau" : "artisan";
       const list = SET.heads?.[cat] || SET.heads?.artisan;
@@ -87,4 +91,14 @@ export function avatar(name, lot, size = 40, badge = true) {
   const b = badge && lot ? `<span class="av-badge c-${lotColor(lot)}">${ic(lotIcon(lot))}</span>` : "";
   const label = n.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
   return `<span class="av" style="--s:${size}px" title="${label}">${inner}${b}</span>`;
+}
+
+// tête d'une personne du foyer : les premières reçoivent des têtes fixes
+export function personAvatar(name, idx = -1, size = 40) {
+  const order = ["personne-1", "personne-3", "personne-2", "personne-4"];
+  if (SET?.heads?.personne?.length && idx >= 0) {
+    const pick1 = order.find((x, i) => i === idx % order.length && SET.heads.personne.includes(x)) || SET.heads.personne[idx % SET.heads.personne.length];
+    return `<span class="av" style="--s:${size}px"><img src="img/heads/${pick1}.webp" alt="" style="background:${pick(BG, hash(name))}"></span>`;
+  }
+  return avatar(name, "", size, false);
 }

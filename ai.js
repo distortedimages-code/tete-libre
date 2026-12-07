@@ -279,3 +279,85 @@ export async function readSheet(text, ctx, cfg) {
     content: [{ type: "input_text", text }],
   });
 }
+
+// ---------- reproches au maître d'œuvre, lus à la lumière de son contrat ----------
+const GRIEF_SCHEMA = {
+  type: "object", additionalProperties: false,
+  properties: {
+    summary: { type: "string" },
+    contract_found: { type: "boolean" },
+    items: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        properties: {
+          ref: { type: "string" },
+          assessment: { type: "string", enum: ["fonde", "a_verifier", "hors_contrat"] },
+          clause: S("string"),
+          contract_says: S("string"),
+          advice: { type: "string" },
+          evidence: { type: "string" },
+          priority: { type: "string", enum: ["haute", "moyenne", "basse"] },
+        },
+        required: ["ref", "assessment", "clause", "contract_says", "advice", "evidence", "priority"],
+      },
+    },
+    next_steps: { type: "array", items: { type: "string" } },
+    letter: { type: "string" },
+  },
+  required: ["summary", "contract_found", "items", "next_steps", "letter"],
+};
+const GRIEF_RULES = `Tu aides une particulière qui fait construire sa maison en France avec un maître d'œuvre (contrat de maîtrise d'œuvre, pas un CCMI). Elle liste ce qui ne va pas. Pour chaque point (ref fournie) :
+- Cherche dans le contrat joint la mission ou l'obligation concernée (suivi et direction des travaux, visites de chantier, comptes rendus, vérification des situations et factures des entreprises, délais, assistance à la réception, réserves, assurances…). clause = numéro ou titre de l'article, contract_says = ce qu'il prévoit, en une ou deux phrases à toi (pas de longue citation).
+- assessment : « fonde » si le contrat prévoit clairement cette mission, « a_verifier » si c'est ambigu ou si un fait reste à établir, « hors_contrat » si ce n'est pas dans sa mission.
+- advice : conseil concret, calme et factuel (ce qu'elle peut demander, à qui, comment), 2 à 3 phrases.
+- evidence : les preuves à rassembler (photos datées, comptes rendus, mails, factures).
+- priority : haute si cela a un impact sur l'argent, la sécurité, l'étanchéité ou les délais ; sinon moyenne ou basse.
+Puis : summary (3 phrases maximum, ton apaisé), next_steps (3 à 6 étapes dans l'ordre, du dialogue à l'écrit), letter (un courrier ou mail courtois et ferme au maître d'œuvre qui reprend les points fondés, demande une réponse sous un délai raisonnable, sans menace ; signature « [Prénom Nom] »).
+Si aucun contrat n'est joint ou lisible, contract_found = false et base-toi sur les missions habituelles d'un maître d'œuvre en le disant. Rappelle dans summary que ce n'est pas un avis d'avocat. Ne qualifie jamais juridiquement une faute de façon définitive.`;
+export async function analyseGriefs(contractParts, griefs, cfg) {
+  const list = griefs.map((g) => `- ref ${g.id} · ${g.lot || "général"} · ${g.date || ""} : ${g.text}`).join("\n");
+  return structured({
+    cfg, model: cfg.model || DEFAULT_MODEL, name: "reproches_moe", schema: GRIEF_SCHEMA, instructions: GRIEF_RULES,
+    content: [...(contractParts.length ? [{ type: "input_text", text: "CONTRAT DE MAÎTRISE D'ŒUVRE :" }, ...contractParts] : [{ type: "input_text", text: "Aucun contrat joint." }]),
+      { type: "input_text", text: "POINTS QUI NE VONT PAS :\n" + list }],
+  });
+}
+
+// ---------- conversation (captures d'écran) : situation, actions, réponse ----------
+const CONV_SCHEMA = {
+  type: "object", additionalProperties: false,
+  properties: {
+    summary: { type: "string" },
+    who: S("string"),
+    lot: { type: "string" },
+    tone: { type: "string", enum: ["calme", "tendu", "urgent"] },
+    advice: { type: "string" },
+    actions: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        properties: { title: { type: "string" }, date: DATE, time: S("string"), kind: { type: "string", enum: ["rappel", "rendez-vous", "paiement", "a_faire"] } },
+        required: ["title", "date", "time", "kind"],
+      },
+    },
+    reply_to: S("string"),
+    reply: { type: "string" },
+  },
+  required: ["summary", "who", "lot", "tone", "advice", "actions", "reply_to", "reply"],
+};
+const CONV_RULES = `Tu aides une particulière qui fait construire sa maison. Elle t'envoie des captures d'écran d'une conversation (SMS, WhatsApp, mail) avec un artisan, un fournisseur ou son maître d'œuvre, et parfois une précision.
+- summary : la situation en 2 ou 3 phrases simples (qui demande quoi, ce qui est promis, ce qui bloque).
+- who : l'interlocuteur (entreprise ou prénom) ; lot : un des lots fournis ou « ? ».
+- tone : calme, tendu ou urgent.
+- advice : 2 ou 3 conseils concrets et apaisés pour avancer.
+- actions : 1 à 5 choses à ne pas oublier, chacune avec une date (AAAA-MM-JJ) quand la conversation en donne une ou qu'un délai raisonnable s'impose (relance à J+3 si on attend une réponse, la veille d'un rendez-vous…). time HH:MM ou null.
+- reply_to : à qui répondre ; reply : un message prêt à envoyer, court, poli et clair, dans le registre de la conversation (tutoiement si l'échange tutoie), qui confirme ce qui est convenu ou demande ce qui manque. Signe avec le prénom fourni s'il y en a un.
+Ne présente jamais une hypothèse comme un fait ; si la capture est illisible, dis-le dans summary.`;
+export async function analyseConversation(imageParts, note, ctx, cfg) {
+  return structured({
+    cfg, model: cfg.model || DEFAULT_MODEL, name: "conversation", schema: CONV_SCHEMA,
+    instructions: CONV_RULES + "\n\n" + contextText({ ...ctx, docs: [] }) + (ctx.me ? `\n\nPrénom de l'utilisatrice : ${ctx.me}.` : ""),
+    content: [...imageParts, { type: "input_text", text: note ? "Précision : " + note : "Analyse cette conversation." }],
+  });
+}

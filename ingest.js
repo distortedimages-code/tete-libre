@@ -245,3 +245,9 @@ export async function sheetToText(file) {
   if (!out) throw new Error("Tableau vide");
   return out.slice(0, 90000);
 }
+
+// vignette d'une photo (journal de chantier)
+export async function imageThumb(file, max = 420) {
+  const img = await loadImage(file);
+  return toJpeg(img, max, 0.75);
+}
