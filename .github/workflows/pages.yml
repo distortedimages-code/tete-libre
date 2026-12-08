@@ -23,7 +23,8 @@ jobs:
         run: |
           V=${GITHUB_SHA::8}
           echo "{\"v\":\"$V\"}" > version.json
-          sed -i "s/__BUILD__/$V/g" app.js
+          D=$(TZ=Europe/Paris date +"%d/%m/%Y à %H:%M")
+          sed -i "s/__BUILD__/$V/g; s#__BUILT__#$D#g" app.js
           for f in *.js; do sed -i -E "s#(from |import\()\"\./([a-z0-9-]+)\.js\"#\1\"./\2.js?v=$V\"#g" "$f"; done
           sed -i -E "s#(src|href)=\"(app\.js|styles\.css)\"#\1=\"\2?v=$V\"#g" index.html
           grep -c "?v=$V" app.js index.html

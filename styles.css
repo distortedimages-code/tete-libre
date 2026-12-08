@@ -618,3 +618,4 @@ nav.tabs .undo-tab.pulse{animation:undoPulse .5s}
 .ph.open .ph-bar i{background:var(--amber)}
 .todo-add>input{width:100%;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--card);font-size:16px}
 .todo-add2 label input{font-size:16px}
+.version{text-align:center;font-size:11px;color:var(--muted);opacity:.6;margin:22px 0 4px;letter-spacing:.02em}

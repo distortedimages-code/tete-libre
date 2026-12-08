@@ -213,6 +213,7 @@ function vHome({ all, s, tiles, alerts, docs }) {
       return `<div class="rc" data-a="${isMail ? "open-mail" : "open"}" data-id="${x.id}"><div class="im c-${k.color}">${im}</div><div class="l"><b>${esc(isMail ? x.artisan || x.fromName : nameOf(x))}</b><span class="muted">${isMail ? esc(x.summary || x.subject) : L.ttcOf(x) ? L.eur(L.ttcOf(x)) : esc(kindOf(x).label)}</span></div></div>`;
     }).join("") + `</div>`, true);
   }
+  h += `<div class="version">${esc(versionLabel())}</div>`;
   return h;
 }
 
@@ -856,6 +857,7 @@ function openSettings(sec) {
       <button type="button" class="btn" data-a="setup">${ic("sparkles")} Relancer la mise en route</button>
       <div class="acts"><button type="button" data-a="pick-sheet">${ic("file-invoice")} Importer Excel</button><button type="button" data-a="export">${ic("download")} Sauvegarde</button><button type="button" data-a="import">${ic("upload")} Restaurer</button></div>
       <div class="acts">${hasDemo() ? `<button type="button" data-a="demo-off">${ic("trash")} Retirer l'exemple</button>` : `<button type="button" data-a="demo">${ic("eye")} Charger l'exemple</button>`}<button type="button" class="danger" data-a="reset">${ic("trash")} Tout effacer ici</button></div></div></div>
+    <div class="version">${esc(versionLabel())}</div>
   </form>`;
   openSheet("Réglages", body, null, (ov) => {
     if (sec) setTimeout(() => $(`#sec-${sec}`, ov)?.scrollIntoView({ behavior: "smooth", block: "start" }), 200);
@@ -2170,6 +2172,8 @@ let pushTimer = null;
 // ---------- mise à jour automatique ----------
 // BUILD est remplacé à la publication ; version.json donne la dernière version en ligne.
 const BUILD = "__BUILD__";
+const BUILT = "__BUILT__";
+const versionLabel = () => (BUILD.startsWith("__") ? "Version de développement" : `Version du ${BUILT} · ${BUILD}`);
 let updateTo = null;
 async function checkUpdate() {
   if (BUILD.startsWith("__") || !navigator.onLine) return;
@@ -2188,6 +2192,8 @@ function applyUpdate() {
   location.replace(location.pathname + "?v=" + updateTo + location.hash);
 }
 async function start() {
+  // juste après une mise à jour : on le dit, et on nettoie l'adresse
+  if (/[?&]v=/.test(location.search)) { history.replaceState(null, "", location.pathname + location.hash); setTimeout(() => toast("App mise à jour", "sparkles"), 1200); }
   await store.open();
   store.onChange(() => {
     render();
