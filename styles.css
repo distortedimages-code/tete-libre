@@ -692,3 +692,10 @@ nav.tabs .undo-tab.pulse{animation:undoPulse .5s}
 .ck-mini{width:44px;height:44px;border-radius:13px;overflow:hidden;flex:none;display:grid;place-items:center;background:var(--soft)}
 .ck-mini img{width:100%;height:100%;object-fit:cover}
 .ck-mini .ck-ico{width:44px;height:44px;font-size:22px;border-radius:13px}
+/* ---------- jamais de défilement horizontal : seulement vertical ---------- */
+html,body{overflow-x:hidden;overflow-x:clip}
+#view,.sheet,.sb{overflow-wrap:anywhere}
+.sheet,.sheet .sb{overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none}
+pre,.pv pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%}
+img,canvas,video,table,iframe{max-width:100%}
+input,select,textarea{max-width:100%}
