@@ -27,6 +27,110 @@
    "personne-2",
    "personne-3",
    "personne-4"
+  ],
+  "trade-moe": [
+   "trade-moe-1",
+   "trade-moe-2"
+  ],
+  "trade-etudes": [
+   "trade-etudes-1",
+   "trade-etudes-2"
+  ],
+  "trade-terrassement": [
+   "trade-terrassement-1",
+   "trade-terrassement-2"
+  ],
+  "trade-gros-oeuvre": [
+   "trade-gros-oeuvre-1",
+   "trade-gros-oeuvre-2"
+  ],
+  "trade-charpente": [
+   "trade-charpente-1",
+   "trade-charpente-2"
+  ],
+  "trade-conduit": [
+   "trade-conduit-1",
+   "trade-conduit-2"
+  ],
+  "trade-echafaudage": [
+   "trade-echafaudage-1",
+   "trade-echafaudage-2"
+  ],
+  "trade-raccordement": [
+   "trade-raccordement-1",
+   "trade-raccordement-2"
+  ],
+  "trade-branchements": [
+   "trade-branchements-1",
+   "trade-branchements-2"
+  ],
+  "trade-menuiseries-ext": [
+   "trade-menuiseries-ext-1",
+   "trade-menuiseries-ext-2"
+  ],
+  "trade-electricite": [
+   "trade-electricite-1",
+   "trade-electricite-2"
+  ],
+  "trade-platrerie": [
+   "trade-platrerie-1",
+   "trade-platrerie-2"
+  ],
+  "trade-isolation": [
+   "trade-isolation-1",
+   "trade-isolation-2"
+  ],
+  "trade-clim-pac": [
+   "trade-clim-pac-1",
+   "trade-clim-pac-2"
+  ],
+  "trade-sanitaire": [
+   "trade-sanitaire-1",
+   "trade-sanitaire-2"
+  ],
+  "trade-carrelage": [
+   "trade-carrelage-1",
+   "trade-carrelage-2"
+  ],
+  "trade-parquet": [
+   "trade-parquet-1",
+   "trade-parquet-2"
+  ],
+  "trade-peinture": [
+   "trade-peinture-1",
+   "trade-peinture-2"
+  ],
+  "trade-menuiseries-int": [
+   "trade-menuiseries-int-1",
+   "trade-menuiseries-int-2"
+  ],
+  "trade-enduit": [
+   "trade-enduit-1",
+   "trade-enduit-2"
+  ],
+  "trade-photovoltaique": [
+   "trade-photovoltaique-1",
+   "trade-photovoltaique-2"
+  ],
+  "trade-cuisine": [
+   "trade-cuisine-1",
+   "trade-cuisine-2"
+  ],
+  "trade-commune": [
+   "trade-commune-1",
+   "trade-commune-2"
+  ],
+  "trade-taxes": [
+   "trade-taxes-1",
+   "trade-taxes-2"
+  ],
+  "trade-divers": [
+   "trade-divers-1",
+   "trade-divers-2"
+  ],
+  "shopkeeper": [
+   "shopkeeper-1",
+   "shopkeeper-2"
   ]
  },
  "lots": {
