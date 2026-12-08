@@ -418,3 +418,39 @@ export async function coach(stateText, cfg) {
     content: [{ type: "input_text", text: stateText }],
   });
 }
+
+// ---------- pense-bêtes administratifs ----------
+const CHECK_SCHEMA = {
+  type: "object", additionalProperties: false,
+  properties: {
+    items: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        properties: { key: { type: "string" }, relevant: { type: "string", enum: ["oui", "non", "peut-etre"] }, priority: { type: "integer", enum: [1, 2, 3, 4, 5] }, why: { type: "string" }, due: DATE },
+        required: ["key", "relevant", "priority", "why", "due"],
+      },
+    },
+    extra: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        properties: { key: { type: "string" }, cat: { type: "string", enum: ["mairie", "impots", "garanties", "energie", "demarches", "maison"] }, q: { type: "string" }, short: { type: "string" }, why: { type: "string" }, steps: { type: "array", items: { type: "string" } }, priority: { type: "integer", enum: [1, 2, 3, 4, 5] } },
+        required: ["key", "cat", "q", "short", "why", "steps", "priority"],
+      },
+    },
+  },
+  required: ["items", "extra"],
+};
+const CHECK_RULES = `Tu aides une particulière qui finit la construction de sa maison neuve en France (commune de Pfaffenheim, Haut-Rhin, Alsace), avec un maître d'œuvre et des artisans en lots séparés. Voici une liste de démarches administratives et pratiques de fin de chantier, puis l'état du chantier. Pour CHAQUE démarche de la liste (même clé) :
+- relevant : « oui », « non » (seulement si elle ne s'applique clairement pas, d'après les données) ou « peut-etre ».
+- priority : 1 à 5 selon l'importance et l'urgence à ce stade du chantier.
+- why : une phrase courte et concrète (20 mots maximum), en tutoyant, qui explique pourquoi c'est utile pour CE chantier, en t'appuyant sur les données (dates, lots, ce qui est déjà fait). Pas de formule générale vide.
+- due : date conseillée AAAA-MM-JJ si tu peux la déduire (par exemple de la date de réception), sinon null. N'invente pas de délai légal.
+Puis, dans extra, 0 à 4 démarches utiles qui ne sont PAS déjà dans la liste (clé courte en minuscules avec tirets, question fermée q en tutoyant, short = l'action en quelques mots, why, 2 à 4 étapes courtes). Seulement des démarches courantes et sûres pour une maison neuve en France ou en Alsace. Aucun lien, aucun numéro de formulaire dont tu n'es pas certain. Ce n'est pas un avis juridique.`;
+export async function checklist(stateText, cfg) {
+  return structured({
+    cfg, model: cfg.model || DEFAULT_MODEL, name: "pense_betes", schema: CHECK_SCHEMA, instructions: CHECK_RULES,
+    content: [{ type: "input_text", text: stateText }],
+  });
+}

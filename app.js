@@ -12,6 +12,7 @@ import { avatar, lotIcon, lotColor, lotVisual, setIconSet, personAvatar } from "
 import { sfx } from "./sound.js";
 import * as C from "./coach.js";
 import * as audit from "./audit.js";
+import * as K from "./checklist.js";
 
 // ---------- petits outils ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -110,6 +111,8 @@ function render() {
   const all = store.all();
   const s = engine.settings();
   const tiles = L.computeTiles(all, s);
+  const dc = dailyCheck();
+  if (dc) tiles.unshift({ key: "check", kind: "check", d: { id: "chk:" + dc.key, type: "check" }, c: dc });
   const alerts = L.computeAlerts(all, s);
   const docs = L.currentDocs(all);
   const colis = docs.filter((d) => d.kind === "commande" && d.delivery === "a_livrer").length;
@@ -471,7 +474,7 @@ function refreshSheet() {
   if (!sh || !sh.type || !sh.el?.isConnected) return;
   const ae = document.activeElement;
   if (ae && sh.el.contains(ae) && /INPUT|SELECT|TEXTAREA/.test(ae.tagName)) return;
-  const builders = { doc: docBody, mail: mailBody, lot: lotBody, compare: compareBody, griefs: griefsBody, point: pointBody, history: historyBody };
+  const builders = { doc: docBody, mail: mailBody, lot: lotBody, compare: compareBody, griefs: griefsBody, point: pointBody, history: historyBody, check: checkHelpBody };
   if (!builders[sh.type]) return;
   const item = sh.id ? store.get(sh.id) : null;
   if (sh.id && (!item || item.deleted)) return closeSheet();
@@ -924,6 +927,9 @@ const actions = {
   "pg-link": (el) => { const i = Number(el.dataset.i); ui.pg.links[i] = !ui.pg.links[i]; ui.sheet.el.querySelector(".sb").innerHTML = photoGroupBody(); },
   "pg-go": () => { const { files, mode } = ui.pg; mode === "auto" ? sendPhotos(files, "auto") : sendPhotos(files, "groups", pgGroups()); },
   point: () => openPoint(),
+  "check-help": (el) => openCheckHelp(el.dataset.k),
+  "check-set": async (el) => { await answerCheck(el.dataset.k, el.dataset.v); },
+  "check-ai": async (el) => { el.disabled = true; el.innerHTML = `${ic("loader-2", "spin")} ChatGPT revoit la liste…`; await runChecklistAI(false); if (ui.sheet?.type === "point") refreshSheet(); },
   history: () => openHistory(),
   "hist-who": (el) => { ui.histWho = el.dataset.v; refreshSheet(); },
   "tip-off": (el) => { tipsOff[el.dataset.k] = Date.now(); try { localStorage.setItem(TIPS_KEY, JSON.stringify(tipsOff)); } catch { /* ignoré */ } sfx("swish"); const c = el.closest(".tip"); c.classList.add("gone"); setTimeout(() => (ui.sheet?.type === "point" ? refreshSheet() : render()), 220); },
@@ -932,7 +938,13 @@ const actions = {
   "todo-all": async () => { const res = store.get("coach")?.result; for (const t of res?.todos || []) if (!store.live("todo").some((x) => L.norm(x.title) === L.norm(t.title))) await addTodo({ ...t, source: "chatgpt" }); },
   "todo-add": () => { const t = $("#todoTitle"), d = $("#todoDate"); if (!t.value.trim()) return t.focus(); addTodo({ title: t.value, date: d.value, source: "main" }); },
   "todo-del": async (el) => { remember("suppression", [el.dataset.id]); await store.remove(el.dataset.id); sfx("no"); toast("Retiré de la liste", "trash"); },
-  "todo-done": async (el) => { const t = store.get(el.dataset.id); remember("à faire", [t.id]); await store.put({ id: t.id, done: !t.done, doneAt: t.done ? null : Date.now() }); sfx(t.done ? "back" : "yes"); },
+  "todo-done": async (el) => {
+    const t = store.get(el.dataset.id);
+    remember("à faire", [t.id, ...(t.checkKey ? ["chk:" + t.checkKey] : [])]);
+    await store.put({ id: t.id, done: !t.done, doneAt: t.done ? null : Date.now() });
+    if (t.checkKey) await store.put({ id: "chk:" + t.checkKey, type: "check", key: t.checkKey, status: t.done ? "a_faire" : "fait", at: Date.now(), by: me(), title: t.title });
+    sfx(t.done ? "back" : "yes");
+  },
   "todo-ics": () => {
     const open = store.live("todo").filter((t) => !t.done);
     if (!open.length) return toast("Rien à faire", "checkbox");
@@ -1309,6 +1321,8 @@ function deckSpec(t) {
     case "due": return { q: "À payer avant quand ?", yes: ["Sous 30 jours", S({ dueDate: L.addDays(d.date || today, 30) })], no: ["Dès réception", S({ dueDate: today })], body: "date" };
     case "ask": return { q: d.ask.text, no: ["Ignorer", S({ ask: { ...d.ask, done: true } })], body: "date" };
     case "doubt": return doubtSpec(d, t.doubt);
+    case "check": return { q: t.c.q, sub: t.c.aiWhy || t.c.why, yes: ["C'est fait", { a: "check", k: t.c.key, v: "fait", s: "yes" }], no: ["Pas encore", { a: "check", k: t.c.key, v: "a_faire" }],
+      extra: [["neutral", "circle-off", "Pas concerné", { a: "check", k: t.c.key, v: "na" }, -1]] };
     case "error": return { q: "Lecture impossible", sub: d.error || "", yes: ["Réessayer", { a: "retry" }], no: ["Plus tard", { a: "skip" }], extra: [["violet", "pencil", "Saisir à la main", { a: "edit" }, 1]] };
   }
   return { q: "", no: ["Plus tard", { a: "skip" }] };
@@ -1338,6 +1352,7 @@ function doubtSpec(d, z) {
 function deckHTML(tiles) {
   const list = [...tiles.filter((t) => !ui.deckSkip.has(tileKey(t))), ...tiles.filter((t) => ui.deckSkip.has(tileKey(t)))];
   const t = list[0], d = t.d, sp = deckSpec(t);
+  if (t.kind === "check") return checkDeckHTML(t, sp, list);
   const name = d.type === "mail" ? d.artisan || d.fromName || "Mail" : nameOf(d);
   const sub = d.type === "mail" ? d.summary || d.subject : [kindOf(d).label, d.lot].filter(Boolean).join(" · ");
   const amount = d.type === "doc" && L.ttcOf(d) ? (t.kind === "paid" || t.kind === "due" ? L.netOf(d) : L.ttcOf(d)) : null;
@@ -1354,6 +1369,7 @@ function deckHTML(tiles) {
   const extra = (sp.extra || []).map(([st, icon, label, spec, dir]) => `<button class="ch st-${st}" data-a="deck-do" data-dir="${dir}" data-spec="${j(spec)}">${ic(icon)}<span>${esc(label)}</span></button>`).join("");
   const peek = (g) => {
     const gd = g.d, gs = deckSpec(g);
+    if (g.kind === "check") return `<div class="sw-ill">${checkArt(g.c)}</div><div class="sw-q">${esc(gs.q)}</div>`;
     const gn = gd.type === "mail" ? gd.artisan || gd.fromName || "Mail" : nameOf(gd);
     const ga = gd.type === "doc" && L.ttcOf(gd) ? L.ttcOf(gd) : null;
     return `<div class="sw-head">${whoAv(gd, 76)}</div><div class="sw-name">${esc(gn)}</div>${ga ? `<div class="sw-amount">${L.eur(ga)}</div>` : ""}<div class="sw-q">${esc(gs.q)}</div>`;
@@ -1446,6 +1462,7 @@ function deckFly(dir, spec) {
 }
 async function deckApply(id, key, spec, n) {
   if (spec.a === "skip") { ui.deckSkip.add(key); render(); return; }
+  if (spec.a === "check") { await answerCheck(spec.k, spec.v); return; }
   if (spec.a === "edit") { render(); openEdit(id); return; }
   if (spec.a === "fix") { remember("correction", [id]); await store.put({ id, ...spec.p }); render(); openEdit(id); toast("Corrige ce qui ne va pas", "pencil"); return; }
   if (spec.a === "retry") { ui.deckSkip.add(key); try { await engine.reanalyse(store.get(id)); } catch (e) { toast(e.message === "NO_KEY" ? "Branche d'abord ChatGPT" : e.message, "alert-triangle"); } render(); return; }
@@ -1571,6 +1588,110 @@ function endTour(party) {
   setTimeout(() => el.remove(), party ? 900 : 260);
 }
 
+// ---------- pense-bêtes administratifs (une carte par jour) ----------
+let checkImgs = {};
+const checkAI = () => { const x = store.get("checklist-ai"); return x && !x.deleted ? x.result : null; };
+const checkList = () => K.allChecks(checkAI());
+const checkStatus = (key) => { const x = store.get("chk:" + key); return x && !x.deleted ? x.status : null; };
+const CHECK_LABEL = { fait: ["Fait", "green"], a_faire: ["À faire", "amber"], na: ["Pas concerné", "gray"] };
+function checkArt(c, big) {
+  const cat = K.CATS[c.cat] || K.CATS.maison;
+  if (checkImgs[c.key]) return `<img src="img/check/${c.key}.webp" alt="" draggable="false">`;
+  if (checkImgs["_" + c.cat]) return `<img src="img/check/_${c.cat}.webp" alt="" draggable="false">`;
+  return `<span class="ck-ico c-${cat.color}${big ? " big" : ""}">${ic(cat.icon)}</span>`;
+}
+// la carte du jour : choisie une fois par jour et par appareil, montrée tant qu'on n'y a pas répondu
+function ensureDailyCheck() {
+  const l = store.local();
+  if (l.checkDay?.date === L.today()) return;
+  const c = K.pick(checkList(), checkStatus, engine.settings(), checkAI(), l.checkDay?.key);
+  store.saveLocal({ checkDay: { date: L.today(), key: c ? c.key : null } });
+}
+function dailyCheck() {
+  const cd = store.local().checkDay;
+  if (!cd?.key || cd.date !== L.today() || checkStatus(cd.key)) return null;
+  return checkList().find((c) => c.key === cd.key) || null;
+}
+function checkDeckHTML(t, sp, list) {
+  const c = t.c, cat = K.CATS[c.cat] || K.CATS.maison;
+  const due = K.dueOf(c, engine.settings(), checkAI());
+  const j = (x) => esc(JSON.stringify(x));
+  return `<div class="deck"><div class="stack">${list.length > 1 ? `<div class="swipe ghost g1" aria-hidden="true"></div>` : ""}
+    <div class="swipe top chk" data-id="chk:${esc(c.key)}" data-key="${esc(tileKey(t))}" data-n="${list.length}" data-yes="${j(sp.yes[1])}" data-no="${j(sp.no[1])}">
+      <div class="stamp yes">${esc(sp.yes[0])}</div><div class="stamp no">${esc(sp.no[0])}</div>
+      <div class="ck-tag c-${cat.color}">${ic("bulb")} Pense-bête du jour · ${esc(cat.label)}</div>
+      <div class="sw-ill">${checkArt(c, true)}</div>
+      <div class="sw-q">${esc(c.q)}</div>
+      <div class="sw-subq">${esc(c.aiWhy || c.why)}</div>
+      ${due ? `<div class="ck-due">${ic("calendar")} À faire de préférence avant le ${esc(L.shortDate(due))}</div>` : ""}
+      <div class="choices"><button class="ch st-neutral" data-a="check-help" data-k="${esc(c.key)}">${ic("help-circle")}<span>Comment faire ?</span></button><button class="ch st-neutral" data-a="deck-do" data-dir="-1" data-spec="${j(sp.extra[0][3])}">${ic("circle-off")}<span>Pas concerné</span></button></div>
+    </div></div>
+    <div class="sw-btns">
+      <button class="rb no" data-a="deck-swipe" data-dir="-1" aria-label="Pas encore">${ic("clock")}<span>Pas encore</span></button>
+      <span class="sw-count">${list.length}<small>à trancher</small></span>
+      <button class="rb yes" data-a="deck-swipe" data-dir="1" aria-label="C'est fait">${ic("check")}<span>C'est fait</span></button>
+    </div>
+    <div class="sw-hint">${ic("arrow-back-up")} À droite si c'est fait, à gauche pour l'ajouter à ta liste avec le mode d'emploi</div></div>`;
+}
+async function answerCheck(key, v) {
+  const c = checkList().find((x) => x.key === key);
+  if (!c) return;
+  const id = "chk:" + key;
+  remember("pense-bête", [id]);
+  await store.put({ id, type: "check", key, status: v, at: Date.now(), by: me(), title: c.short });
+  if (v === "a_faire" && !store.live("todo").some((t) => t.checkKey === key && !t.done)) {
+    const tid = store.uid("t");
+    await store.put({ id: tid, type: "todo", title: c.short, date: K.dueOf(c, engine.settings(), checkAI()), time: null, checkKey: key, source: "pense-bête", done: false, author: me(), createdAt: Date.now() });
+    undoStack.at(-1)?.snap.push({ id: tid, __new: true });
+  }
+  if (v === "fait") for (const t of store.live("todo").filter((x) => x.checkKey === key && !x.done)) { undoStack.at(-1)?.snap.push(JSON.parse(JSON.stringify(t))); await store.put({ id: t.id, done: true, doneAt: Date.now() }); }
+  sfx(v === "fait" ? "done" : v === "a_faire" ? "pop" : "swish");
+  toast(v === "fait" ? "Bravo, une de moins !" : v === "a_faire" ? "Ajouté à ta liste, avec le mode d'emploi" : "Noté, je n'en reparlerai plus", v === "fait" ? "confetti" : v === "a_faire" ? "checkbox" : "check");
+  if (ui.sheet?.type === "check") refreshSheet();
+}
+function openCheckHelp(key) { openSheet("Mode d'emploi", checkHelpBody({ key }), { type: "check", key }); }
+function checkHelpBody(sh) {
+  const c = checkList().find((x) => x.key === sh.key);
+  if (!c) return empty("help-circle", "Introuvable", "");
+  const cat = K.CATS[c.cat] || K.CATS.maison;
+  const st = checkStatus(c.key);
+  const due = K.dueOf(c, engine.settings(), checkAI());
+  let h = `<div class="ck-help"><div class="ck-art">${checkArt(c, true)}</div>
+    <div class="ck-tag c-${cat.color}">${ic(cat.icon)} ${esc(cat.label)}${st ? ` · ${CHECK_LABEL[st][0]}` : ""}</div>
+    <h3>${esc(c.short)}</h3><p>${esc(c.aiWhy || c.why)}</p>${c.aiWhy && c.why && c.aiWhy !== c.why ? `<p class="muted small">${esc(c.why)}</p>` : ""}
+    ${due ? `<div class="ck-due">${ic("calendar")} De préférence avant le ${esc(L.longDate(due))}</div>` : ""}</div>`;
+  if (c.steps?.length) h += `<div class="section"><h2>Comment faire</h2></div><div class="howto">${c.steps.map((x, i) => `<div><b class="n">${i + 1}</b><span>${esc(x)}</span></div>`).join("")}</div>`;
+  if (c.links?.length) h += `<div class="section"><h2>Liens utiles</h2></div><div class="list">${c.links.map((l) => `<a class="row" href="${esc(l.url)}" target="_blank" rel="noopener"><span class="thumb c-blue" style="width:36px;height:36px;font-size:18px;border-radius:11px">${ic("external-link")}</span><div class="t"><b style="white-space:normal">${esc(l.label)}</b><span>${esc(new URL(l.url).hostname.replace(/^www\./, ""))}</span></div>${ic("chevron-right")}</a>`).join("")}</div>`;
+  if (c.extra) h += `<div class="small muted" style="margin:10px 4px">Ajouté par ChatGPT pour ton chantier : à vérifier si besoin.</div>`;
+  h += `<div class="small muted" style="margin:10px 4px">Repères pratiques, pas un avis juridique.</div>
+    <div class="choices" style="margin-top:12px">${ch("payee", "check", "C'est fait", `data-a="check-set" data-k="${esc(c.key)}" data-v="fait"`, st === "fait")}${ch("a_payer", "checkbox", "À faire", `data-a="check-set" data-k="${esc(c.key)}" data-v="a_faire"`, st === "a_faire")}${ch("neutral", "circle-off", "Pas concerné", `data-a="check-set" data-k="${esc(c.key)}" data-v="na"`, st === "na")}</div>`;
+  return h;
+}
+function checksSection() {
+  const list = checkList().filter((c) => c.relevant !== "non");
+  const done = list.filter((c) => checkStatus(c.key) === "fait").length;
+  const ai2 = store.get("checklist-ai");
+  const order = { a_faire: 0, null: 1, fait: 2, na: 3 };
+  const rows = [...list].sort((a, b) => (order[checkStatus(a.key)] ?? 1) - (order[checkStatus(b.key)] ?? 1) || (b.prio || 3) - (a.prio || 3)).map((c) => {
+    const st = checkStatus(c.key);
+    return `<div class="row" data-a="check-help" data-k="${esc(c.key)}"><span class="ck-mini">${checkArt(c)}</span><div class="t"><b style="white-space:normal">${esc(c.short)}</b><span>${esc((K.CATS[c.cat] || K.CATS.maison).label)}</span></div>${st ? pill(CHECK_LABEL[st][0], CHECK_LABEL[st][1]) : pill("À vérifier", "violet")}</div>`;
+  }).join("");
+  const body = `<div class="small muted" style="margin:0 4px 10px">${done} sur ${list.length} faits. Une carte « pense-bête » arrive chaque jour sur l'accueil ; ici, tu peux tout voir d'un coup.${ai2 ? ` Liste revue par ChatGPT ${esc(L.relDays(L.iso(new Date(ai2.createdAt))))}.` : ""}</div><div class="list">${rows}</div>
+    <button class="btn wide" style="margin-top:10px" data-a="check-ai">${ic("sparkles")} ${ai2 ? "Faire revoir la liste par ChatGPT" : "Faire adapter la liste par ChatGPT"}</button>`;
+  return foldSec("pt-checks", "Pense-bêtes administratifs", `${done}/${list.length}`, body, false);
+}
+async function runChecklistAI(silent) {
+  try { await engine.runChecklist(K.CHECKS, checkStatus); if (!silent) { sfx("done"); toast("Liste adaptée à ton chantier", "sparkles"); } }
+  catch (e) { if (!silent) toast(e.message === "NO_KEY" ? "Branche d'abord ChatGPT" : e.message, "alert-triangle"); }
+}
+// ChatGPT revoit la liste une fois par semaine, ou quand la date de réception change
+function maybeChecklistAI() {
+  if (!ai.hasEngine(engine.cfg())) return;
+  const x = store.get("checklist-ai");
+  const recep = engine.settings().receptionDate || null;
+  if (!x || Date.now() - (x.createdAt || 0) > 7 * 86400000 || (x.recep || null) !== recep) runChecklistAI(true);
+}
+
 // ---------- historique d'activité ----------
 const logList = () => store.all().filter((x) => x.type === "log" && !x.deleted).sort((a, b) => b.at - a.at);
 function whoAvatar(who, size) {
@@ -1649,6 +1770,7 @@ function pointBody() {
   const j = (x) => esc(JSON.stringify(x));
   let h = `<div class="pt-head"><div class="pt-ring" style="--p:${Math.round(P.overall * 100)}"><b>${Math.round(P.overall * 100)} %</b><span>facturé</span></div><div><b>${esc(P.current ? P.current.long : "Chantier terminé")}</b><span class="muted small">Calculé avec les devis signés et les factures de chaque lot.</span></div></div>`;
   h += foldSec("pt-phases2", "Les étapes", "", `<div class="list">${P.phases.map((p) => `<div class="ph ${p.state}" ${p.state === "open" ? 'title="Pas tout facturé"' : ""}><span class="ph-i">${p.state === "done" ? ic("check") : ic(p.icon)}</span><div class="t"><b>${esc(p.long)}</b><span>${p.lots.length ? p.lots.filter((l) => l.weight).map((l) => `${l.lot} ${Math.round(l.pct * 100)} %`).join(" · ") || "pas encore commencé" : p.key === "reception" ? (P.recep ? L.longDate(P.recep) : "date à fixer") : P.recepDone ? `jusqu'au ${L.shortDate(L.addYears(P.recep, 1))}` : "après la réception"}</span><div class="ph-bar"><i style="width:${Math.round(p.pct * 100)}%"></i></div></div><b class="ph-p">${Math.round(p.pct * 100)} %</b></div>`).join("")}</div><div class="small muted" style="margin:8px 4px 0">Le pourcentage suit ce qui est facturé par rapport aux devis signés. Une étape passée qui n'est pas à 100 % a encore des factures à venir ou à retrouver.</div>`, true);
+  h += checksSection();
   h += foldSec("pt-tips", "À garder en tête", tips.length, tips.length ? `<div class="tips">${tips.map((t) => tipCard(t)).join("")}</div>` : `<div class="muted small" style="margin:0 4px">Rien de particulier pour l'instant.</div>`, true);
   // ChatGPT
   let ai2 = "";
@@ -1706,7 +1828,7 @@ function todoSection() {
   const done = todos.filter((t) => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 15);
   const row = (t) => {
     const n = t.date ? L.daysUntil(t.date) : null;
-    return `<div class="row todo ${t.done ? "done" : ""}"><button class="check ${t.done ? "on" : ""}" data-a="todo-done" data-id="${t.id}" aria-label="${t.done ? "Remettre à faire" : "C'est fait"}">${ic("check")}</button><div class="t"><b style="white-space:normal">${esc(t.title)}</b><span ${n != null && n < 0 && !t.done ? 'style="color:var(--red)"' : ""}>${t.date ? esc(L.longDate(t.date)) + (t.time ? " · " + esc(t.time) : "") + (t.done ? "" : " · " + esc(L.relDays(t.date))) : "sans date"}</span></div><button class="icon-btn" data-a="todo-del" data-id="${t.id}" aria-label="Supprimer">${ic("trash")}</button></div>`;
+    return `<div class="row todo ${t.done ? "done" : ""}"><button class="check ${t.done ? "on" : ""}" data-a="todo-done" data-id="${t.id}" aria-label="${t.done ? "Remettre à faire" : "C'est fait"}">${ic("check")}</button><div class="t"><b style="white-space:normal">${esc(t.title)}</b><span ${n != null && n < 0 && !t.done ? 'style="color:var(--red)"' : ""}>${t.date ? esc(L.longDate(t.date)) + (t.time ? " · " + esc(t.time) : "") + (t.done ? "" : " · " + esc(L.relDays(t.date))) : "sans date"}</span></div>${t.checkKey ? `<button class="icon-btn" data-a="check-help" data-k="${esc(t.checkKey)}" aria-label="Mode d'emploi">${ic("help-circle")}</button>` : ""}<button class="icon-btn" data-a="todo-del" data-id="${t.id}" aria-label="Supprimer">${ic("trash")}</button></div>`;
   };
   let body = open.length ? `<div class="list">${open.map(row).join("")}</div>` : `<div class="muted small" style="margin:0 4px 8px">Rien à faire. Les conseils et ChatGPT peuvent remplir cette liste.</div>`;
   body += `<div class="todo-add"><input id="todoTitle" placeholder="Ajouter une chose à faire…" autocomplete="off"><div class="todo-add2"><label>${ic("calendar")}<input id="todoDate" type="date" aria-label="Date (facultative)"></label><button class="primary" data-a="todo-add">${ic("plus")} Ajouter</button></div></div>`;
@@ -2368,6 +2490,7 @@ async function resumeNow() {
   } catch { /* ignoré */ }
 }
 function onBackToApp() {
+  ensureDailyCheck();
   const gs = engine.gmailState();
   if (engine.busy() || gs.running) return updWake();
   if (gs.net && gmail.connected()) engine.syncGmail().catch(() => {});
@@ -2399,7 +2522,7 @@ async function start() {
   engine.onBusy(render);
   engine.onGmail(render);
   const fromLink = readConfigLink();
-  try { const r = await fetch("img/icons.json", { cache: "no-cache" }); if (r.ok) { const set = await r.json(); setIconSet(set); tourImgs = set.tour || {}; } } catch { /* pas encore d'icônes */ }
+  try { const r = await fetch("img/icons.json", { cache: "no-cache" }); if (r.ok) { const set = await r.json(); setIconSet(set); tourImgs = set.tour || {}; checkImgs = set.check || {}; } } catch { /* pas encore d'icônes */ }
   render();
   try {
     if (await sync.init(store.local())) { await sync.syncNow(); engine.retryWaiting(); }
@@ -2412,6 +2535,7 @@ async function start() {
   setInterval(() => { if (document.visibilityState === "visible") sync.syncNow(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { sync.syncNow(); checkUpdate(); setTimeout(onBackToApp, 800); } });
   setTimeout(resumeNow, 2500);
+  setTimeout(() => { ensureDailyCheck(); maybeChecklistAI(); }, 1200);
   window.addEventListener("pageshow", (e) => { if (e.persisted) checkUpdate(); });
   setInterval(checkUpdate, 30 * 60 * 1000);
   setTimeout(checkUpdate, 1500);

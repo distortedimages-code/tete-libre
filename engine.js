@@ -723,3 +723,28 @@ export async function runCoach(me) {
   await store.put({ id: "coach", type: "coach", result, createdAt: Date.now() });
   return result;
 }
+
+// ---------- pense-bêtes administratifs avec ChatGPT ----------
+export async function runChecklist(catalog, statusOf) {
+  if (!engineOk()) throw new Error("NO_KEY");
+  const s = settings(), all = store.all();
+  const B = computeBudget(all, s);
+  const lines = [`Aujourd'hui : ${today()}.`, s.receptionDate ? `Réception des travaux : ${s.receptionDate}.` : "Réception des travaux : pas encore fixée.",
+    s.moeName ? `Maître d'œuvre : ${s.moeName}.` : "", `Lots : ${s.lots.join(", ")}.`,
+    B.budget ? `Budget ${Math.round(B.budget)} €, déjà payé ${Math.round(B.paid)} €.` : ""];
+  const pend = store.live("todo").filter((t) => !t.done).slice(0, 15);
+  if (pend.length) lines.push("Déjà dans sa liste à faire : " + pend.map((t) => t.title).join(" ; ") + ".");
+  const notes = store.live("note").filter((n) => n.text).slice(-5);
+  if (notes.length) lines.push("Notes récentes : " + notes.map((n) => n.text.slice(0, 120)).join(" | "));
+  lines.push("\nDémarches (clé | action | catégorie | état) :");
+  for (const c of catalog) lines.push(`- ${c.key} | ${c.short} | ${c.cat} | ${statusOf(c.key) || "pas encore demandé"}`);
+  const result = await ai.checklist(lines.filter(Boolean).join("\n"), cfg());
+  // garde-fous : clés connues seulement, pas de doublon dans les ajouts
+  const keys = new Set(catalog.map((c) => c.key));
+  result.items = (result.items || []).filter((x) => keys.has(x.key)).map((x) => ({ ...x, due: validDate(x.due) }));
+  result.extra = (result.extra || []).filter((x) => x.key && !keys.has(x.key)).slice(0, 4).map((x) => ({ ...x, key: "x-" + x.key.toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 40), steps: (x.steps || []).slice(0, 4) }));
+  const old = store.get("checklist-ai")?.result?.extra || [];
+  for (const x of old) if (statusOf(x.key) && !result.extra.some((y) => y.key === x.key)) result.extra.push(x);
+  await store.put({ id: "checklist-ai", type: "checkai", result, createdAt: Date.now(), recep: s.receptionDate || null });
+  return result;
+}

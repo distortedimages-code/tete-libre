@@ -40,7 +40,7 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 function actorOf(prev, next) {
   if (next.type === "mail" && !prev.id) return "Gmail";
   if (next.type === "doc" && next.analysis === "done" && prev.analysis !== "done" && (prev.analysis || !prev.id)) return "ChatGPT";
-  if (next.type === "coach" || next.id === "moe-analysis") return "ChatGPT";
+  if (next.type === "coach" || next.type === "checkai" || next.id === "moe-analysis") return "ChatGPT";
   return me || "Quelqu'un";
 }
 
@@ -61,6 +61,8 @@ function describe(prev, next) {
     else if (t === "artisan") add("user", `Nouvel artisan : ${next.name}`);
     else if (t === "mail" && next.relevant) add("mail", `Mail rangé : ${next.artisan || next.fromName || ""} · ${next.subject || ""}`);
     else if (t === "coach") add("sparkles", "Point du chantier fait");
+    else if (t === "check") add(next.status === "fait" ? "circle-check" : next.status === "a_faire" ? "checkbox" : "circle-off", `Pense-bête « ${next.title || next.key} » : ${next.status === "fait" ? "fait" : next.status === "a_faire" ? "à faire" : "pas concerné"}`);
+    else if (t === "checkai") add("sparkles", "Pense-bêtes revus par ChatGPT");
     else if (next.id === "moe-analysis") add("sparkles", "Soucis analysés avec le contrat");
     return out;
   }
@@ -68,6 +70,10 @@ function describe(prev, next) {
   if (prev.deleted && !next.deleted) { add("arrow-back-up", `Rétabli : ${nm(next)}`); return out; }
   if (next.deleted) return out;
 
+  if (t === "check") {
+    if (next.status !== prev.status) add(next.status === "fait" ? "circle-check" : next.status === "a_faire" ? "checkbox" : "circle-off", `Pense-bête « ${next.title || next.key} » : ${next.status === "fait" ? "fait" : next.status === "a_faire" ? "à faire" : "pas concerné"}`);
+    return out;
+  }
   if (t === "settings") {
     const keys = [...new Set(Object.keys(SETTINGS).filter((k) => !same(prev[k], next[k])).map((k) => SETTINGS[k]))];
     if (keys.length) add("settings", `Réglages : ${keys.join(", ")}`);

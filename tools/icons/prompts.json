@@ -10,7 +10,8 @@
   "head": "Avatar rond pour une application mobile : buste d'un personnage de dessin animé sympathique, de face, grand sourire, yeux expressifs, style illustration plate 2D douce et arrondie, couleurs lumineuses et chaleureuses, cadrage tête et épaules centré, fond transparent. Personnage inventé, pas une personne réelle. Aucun texte, aucun logo, aucune marque.",
   "app": "Icône d'application iOS, carré plein cadre sans coins arrondis (iOS les arrondit), illustration plate moderne et lumineuse : une petite maison stylisée au toit corail sur un fond crème très clair, une coche verte ronde à côté, sensation de calme et de légèreté. Aucun texte.",
   "trade": "Avatar rond et drôle pour une application mobile : buste d'un personnage de dessin animé, caricature bienveillante et exagérée de son métier, de face, expression joyeuse et comique, grosse tête, accessoires du métier bien visibles et reconnaissables, style illustration 2D plate, douce et arrondie, couleurs vives et lumineuses, cadrage tête et épaules centré, fond transparent. Personnage inventé, pas une personne réelle. Aucun texte, aucun logo, aucune marque.",
-  "scene": "Illustration horizontale pour une carte de présentation d'une application mobile de suivi de chantier de maison. Style : illustration plate moderne, douce et arrondie, un peu drôle et pleine de vie, volumes légers avec dégradés discrets, contours propres, palette lumineuse et gaie (jaune soleil, corail, bleu ciel, vert menthe, lilas), fond uni pastel très clair qui remplit tout le cadre, composition centrée et aérée avec une marge autour du sujet. Personnages inventés au style dessin animé, pas de personnes réelles. Aucun texte lisible, aucune lettre, aucun chiffre, aucun logo, aucune marque."
+  "scene": "Illustration horizontale pour une carte de présentation d'une application mobile de suivi de chantier de maison. Style : illustration plate moderne, douce et arrondie, un peu drôle et pleine de vie, volumes légers avec dégradés discrets, contours propres, palette lumineuse et gaie (jaune soleil, corail, bleu ciel, vert menthe, lilas), fond uni pastel très clair qui remplit tout le cadre, composition centrée et aérée avec une marge autour du sujet. Personnages inventés au style dessin animé, pas de personnes réelles. Aucun texte lisible, aucune lettre, aucun chiffre, aucun logo, aucune marque.",
+  "check": "Petite illustration carrée pour une carte « pense-bête » d'une application de fin de chantier de maison. Style : illustration plate moderne, douce et arrondie, drôle et tendre, comme un dessin de livre jeunesse pour adultes, volumes légers avec dégradés discrets, palette lumineuse et gaie (jaune soleil, corail, bleu ciel, vert menthe, lilas), fond pastel uni qui remplit tout le cadre, sujet centré avec de la marge. Personnages inventés au style dessin animé, aucune personne réelle. Aucun texte lisible, aucune lettre, aucun chiffre, aucun logo, aucune marque."
  },
  "items": [
   {
@@ -627,6 +628,326 @@
    "size": "1536x1024",
    "out": [
     768,
+    512
+   ]
+  },
+  {
+   "file": "check/daact",
+   "style": "check",
+   "prompt": "Fond bleu ciel. Une femme souriante tend fièrement une grande enveloppe à un guichet de petite mairie alsacienne à colombages, un employé moustachu tamponne un papier avec un énorme tampon, une petite maison neuve en arrière-plan avec un drapeau d'arrivée.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/re2020",
+   "style": "check",
+   "prompt": "Fond vert menthe. Une petite maison neuve en pull tricoté douillet avec un thermomètre souriant ; un technicien rigolo fait le test d'étanchéité avec un gros ventilateur posé dans la porte qui fait voler sa cravate.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/parasismique",
+   "style": "check",
+   "prompt": "Fond lilas. Une petite maison neuve bien campée sur ses fondations porte un casque et fait du surf sur une vague de sol qui ondule, l'air parfaitement sereine, un sismographe dessine des zigzags à côté.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/numero",
+   "style": "check",
+   "prompt": "Fond jaune. Une femme sur un escabeau visse fièrement une grande plaque de numéro de maison sur une façade neuve (plaque avec un dessin de maison à la place du chiffre), un facteur à vélo lève le pouce.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/assainissement",
+   "style": "check",
+   "prompt": "Fond bleu clair. Un technicien sympa avec une lampe frontale inspecte un regard d'égout ouvert devant une maison neuve, une petite grenouille dans le tuyau lui fait coucou, coche verte qui flotte.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/impots",
+   "style": "check",
+   "prompt": "Fond lilas. Une femme sur un pouf avec un ordinateur portable déclare sa maison ; une petite tirelire cochon souriante protège la maison avec un parapluie sous une pluie de pièces de taxe qui rebondissent.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/taxe-amenagement",
+   "style": "check",
+   "prompt": "Fond corail clair. Une petite maison neuve qui épargne : une tirelire géante en forme de maison où une main glisse des pièces, un calendrier avec deux pastilles cochées.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/occupation",
+   "style": "check",
+   "prompt": "Fond vert menthe. Une petite maison neuve avec un grand cœur sur la porte et un panneau en forme de maison avec une étoile, une famille dessinée (une femme, un homme, un enfant) fait coucou à la fenêtre.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/pv",
+   "style": "check",
+   "prompt": "Fond jaune. Une femme et un maître d'œuvre en casque font le tour d'une pièce neuve avec une loupe géante et un bloc-notes ; des petits post-it collés sur une fissure, une prise de travers et une porte qui grince.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/reserves",
+   "style": "check",
+   "prompt": "Fond corail. Un artisan souriant répare une plinthe avec un pinceau pendant que des petits post-it de réserves s'envolent un par un comme des oiseaux, une liste se coche toute seule.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/gpa",
+   "style": "check",
+   "prompt": "Fond bleu. Une femme avec un appareil photo prend en photo une petite fissure dans un mur ; un calendrier d'un an avec un sablier rigolo à côté et une enveloppe recommandée prête à partir.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/retenue",
+   "style": "check",
+   "prompt": "Fond vert. Un petit coffre-fort souriant garde une pile de pièces avec un ruban, un calendrier montre un an, un artisan attend patiemment en buvant un café.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/decennale",
+   "style": "check",
+   "prompt": "Fond lilas. Une maison neuve protégée par un grand bouclier lumineux en forme de parapluie, avec un dossier d'attestations bien rangées dans une boîte qui porte un sablier de dix ans.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/do",
+   "style": "check",
+   "prompt": "Fond bleu ciel. Un super-héros assureur à cape protège une maison neuve d'une grosse fissure qui essaie d'entrer ; il tient une trousse de réparation et un petit document.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/doe",
+   "style": "check",
+   "prompt": "Fond jaune. Une grande boîte d'archives ouverte d'où sortent des plans roulés, des notices d'appareils, un schéma électrique, une pompe à chaleur et une VMC miniatures qui sourient.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/assurance",
+   "style": "check",
+   "prompt": "Fond corail. Une maison neuve emmitouflée sous une couverture en forme de parapluie géant avec des clés qui pendent au porte-clés, une femme lui fait un câlin.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/banque",
+   "style": "check",
+   "prompt": "Fond vert menthe. Un banquier rigolo derrière un petit guichet fait passer le dernier billet par un tuyau jusqu'à une maison neuve qui sourit, confettis.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/consuel",
+   "style": "check",
+   "prompt": "Fond jaune. Un inspecteur électricien sympathique avec une lampe torche vérifie un tableau électrique bien rangé, une ampoule souriante s'allume au-dessus avec une coche verte.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/contrats",
+   "style": "check",
+   "prompt": "Fond bleu. Une femme relève un compteur électrique et un compteur d'eau avec un carnet ; un vieux compteur de chantier poussiéreux part à la retraite avec une valise.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/dpe",
+   "style": "check",
+   "prompt": "Fond vert. Une maison neuve en pyjama dort au chaud sous une couette, une étiquette énergie colorée en forme d'arc-en-ciel flotte à côté avec une petite médaille.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/fibre",
+   "style": "check",
+   "prompt": "Fond lilas. Un câble de fibre lumineux arrive en serpentant jusqu'à une maison neuve comme un arc-en-ciel, une box internet souriante et un ordinateur qui fait des cœurs.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/adresse",
+   "style": "check",
+   "prompt": "Fond corail. Une femme avec un smartphone envoie des petits avions en papier vers plusieurs boîtes aux lettres souriantes de tailles différentes, une maison neuve au fond.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/carte-grise",
+   "style": "check",
+   "prompt": "Fond bleu clair. Une petite voiture rigolote garée devant une maison neuve reçoit une étiquette autocollante sur son document comme une médaille, elle sourit de ses phares.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/electorale",
+   "style": "check",
+   "prompt": "Fond jaune. Une urne transparente souriante dans une petite mairie à colombages, une femme glisse une enveloppe, des confettis et un petit cœur.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/dechets",
+   "style": "check",
+   "prompt": "Fond vert menthe. Trois poubelles de tri souriantes et colorées alignées devant une maison neuve, l'une fait un clin d'œil, un petit camion poubelle arrive au loin.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/archives",
+   "style": "check",
+   "prompt": "Fond lilas. Un classeur géant et souriant avale des factures, des devis et des plans bien rangés, un smartphone à côté fait un clin d'œil avec un petit nuage de sauvegarde.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/_mairie",
+   "style": "check",
+   "prompt": "Fond bleu ciel. Petite mairie alsacienne à colombages souriante avec un drapeau, un tampon et une enveloppe qui volent autour.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/_impots",
+   "style": "check",
+   "prompt": "Fond lilas. Un ordinateur portable souriant avec une petite maison sur l'écran et une tirelire cochon à côté.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/_garanties",
+   "style": "check",
+   "prompt": "Fond vert. Une maison neuve protégée par un grand bouclier et un casque de chantier, avec une loupe.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/_energie",
+   "style": "check",
+   "prompt": "Fond jaune. Une ampoule, une goutte d'eau et une prise souriantes se tiennent par la main devant une maison neuve.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/_demarches",
+   "style": "check",
+   "prompt": "Fond corail. Une pile de formulaires souriants, un smartphone et un tampon qui dansent ensemble.",
+   "opaque": true,
+   "out": [
+    512,
+    512
+   ]
+  },
+  {
+   "file": "check/_maison",
+   "style": "check",
+   "prompt": "Fond vert menthe. Une petite maison neuve au toit corail souriante avec une liste cochée et un cœur.",
+   "opaque": true,
+   "out": [
+    512,
     512
    ]
   }

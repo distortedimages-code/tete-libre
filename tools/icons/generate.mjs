@@ -69,13 +69,14 @@ async function main() {
   await Promise.all([worker(), worker(), worker()]);
 
   // inventaire des images disponibles pour l'app
-  const set = { heads: {}, lots: {}, shops: {}, tour: {}, app: await exists("img/app.webp") };
+  const set = { heads: {}, lots: {}, shops: {}, tour: {}, check: {}, app: await exists("img/app.webp") };
   for (const it of cfg.items) {
     if (!(await exists(`img/${it.file}.webp`))) continue;
     const [dir, name] = it.file.split("/");
     if (dir === "lots") set.lots[name] = true;
     if (dir === "shops") set.shops[name] = true;
     if (dir === "tour") set.tour[name] = true;
+    if (dir === "check") set.check[name] = true;
     if (dir === "heads") { const cat = name.replace(/-\d+$/, ""); (set.heads[cat] = set.heads[cat] || []).push(name); }
   }
   await fs.mkdir("img", { recursive: true });
