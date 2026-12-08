@@ -213,7 +213,7 @@ export function computeBudget(all, settings) {
   const budget = num(settings.budget) || funding || 0;
   const engaged = spent + remainingDevis;
   const byPayer = {};
-  for (const d of spend) if (isPaid(d)) { const k = d.paidBy || "Non précisé"; byPayer[k] = (byPayer[k] || 0) + ttcOf(d); }
+  for (const d of spend) if (isPaid(d)) { const k = canonPayer(d.paidBy, settings).name || "Non précisé"; byPayer[k] = (byPayer[k] || 0) + ttcOf(d); }
   return {
     paid, toPay, unknown, tva, retenue, direct, spent, remainingDevis, engaged, budget, funding, byPayer,
     margin: budget ? budget - engaged : null,
@@ -225,15 +225,42 @@ export function computeBudget(all, settings) {
 }
 
 // ---------- tuiles « à trancher » ----------
-export function payersOf(all) {
+// ---------- qui paie ----------
+// « Payeurs » des réglages : un par ligne, ses autres noms après « : »  (ex. « Parents : Elisabeth »)
+export const DEFAULT_PAYERS = "Floriane : Flo\nYoann\nParents : Elisabeth";
+export function payerGroups(settings) {
+  const txt = typeof settings?.payers === "string" ? settings.payers : DEFAULT_PAYERS;
+  return txt.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [name, rest = ""] = l.split(/\s*:\s*/);
+    return { name: name.trim(), aliases: [name, ...rest.split(/[,;]/)].map((x) => norm(x)).filter(Boolean) };
+  }).filter((g) => g.name);
+}
+// « C/C » (compte courant) est retiré du nom sans deviner le moyen de paiement
+const PAY_MODES = [[/esp[eè]ces?/i, "especes"], [/ch[eè]que/i, "cheque"], [/\b(cb|carte)\b/i, "carte"], [/virement|\bvir\b/i, "virement"], [/\bc\s*\/\s*c\b/i, null]];
+// « Espèces Flo + Elisabeth » → { name: "Floriane + Parents", how: "especes" }
+export function canonPayer(raw, settings) {
+  if (!raw) return { name: null, how: null };
+  let t = String(raw), how = null;
+  for (const [re, m] of PAY_MODES) if (re.test(t)) { how = how || m; t = t.replace(re, " "); }
+  const groups = payerGroups(settings);
+  const names = t.split(/\+|&|,|\bet\b/i).map((x) => x.trim()).filter(Boolean).map((part) => {
+    const n = norm(part);
+    const g = groups.find((x) => x.aliases.includes(n)) || (n.length >= 3 && groups.find((x) => x.aliases.some((a) => a.startsWith(n) || n.startsWith(a + " "))));
+    return g ? g.name : part.charAt(0).toUpperCase() + part.slice(1);
+  });
+  const uniq = [...new Set(names)];
+  return { name: uniq.join(" + ") || null, how };
+}
+export function payersOf(all, settings) {
   const n = {};
-  for (const d of all) if (d.type === "doc" && !d.deleted && d.paidBy) n[d.paidBy] = (n[d.paidBy] || 0) + 1;
+  for (const g of payerGroups(settings)) n[g.name] = 0;
+  for (const d of all) if (d.type === "doc" && !d.deleted && d.paidBy) { const k = canonPayer(d.paidBy, settings).name; if (k) n[k] = (n[k] || 0) + 1; }
   return Object.keys(n).sort((a, b) => n[b] - n[a]);
 }
 export function computeTiles(all, settings) {
   const docs = currentDocs(all);
   const tiles = [];
-  const payers = payersOf(all);
+  const payers = payersOf(all, settings);
   const snoozed = (d, k) => d.snooze && d.snooze[k] && d.snooze[k] > today();
   const lots = settings.lots || DEFAULT_LOTS;
   const direct = docs.filter((d) => d.status === "reglee_direct" && !d.isMoe);

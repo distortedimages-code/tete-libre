@@ -687,7 +687,7 @@ function openEdit(id, preset = {}) {
     <div class="frow3">${FIELD("HT", inp("ht", d.ht, "text", 'inputmode="decimal"'))}${FIELD("TVA", inp("tva", d.tva, "text", 'inputmode="decimal"'))}${FIELD("TTC", inp("ttc", d.ttc, "text", 'inputmode="decimal"'))}</div>
     <div data-k="devis facture commande paiement">${FIELD("Statut", `<select name="status">${[...new Set([...statusOpts("devis"), ...statusOpts("x")])].map((v) => `<option value="${v}" data-for="${statusOpts("devis").includes(v) && v !== "inconnu" ? "devis" : v === "inconnu" ? "all" : "spend"}" ${v === d.status ? "selected" : ""}>${L.STATUS[v].label}</option>`).join("")}</select>`)}</div>
     <div class="frow" data-k="facture commande paiement">${FIELD("À payer avant", inp("dueDate", d.dueDate, "date"))}${FIELD("Payée le", inp("paidDate", d.paidDate, "date"))}</div>
-    <div data-k="facture commande paiement">${FIELD("Payée par", inp("paidBy", d.paidBy, "text", 'list="payersList" placeholder="Flo, Elisabeth, espèces…"'))}<datalist id="payersList">${L.payersOf(store.all()).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></div>
+    <div data-k="facture commande paiement">${FIELD("Payée par", inp("paidBy", d.paidBy, "text", 'list="payersList" placeholder="${esc(payerChoices().slice(0, 3).join(", "))}…"'))}<datalist id="payersList">${payerChoices().map((x) => `<option value="${esc(x)}">`).join("")}</datalist></div>
     <div data-k="devis">${FIELD("Estimatif (€)", inp("estimate", d.estimate, "text", 'inputmode="decimal"'), "Le montant prévu au départ, pour comparer.")}</div>
     <div data-k="facture">${FIELD("Retenue de garantie (€)", inp("retenue", d.retenue, "text", 'inputmode="decimal"'))}
       ${FIELD("Devis correspondant", `<select name="devisId"><option value="">—</option>${devisList.map((x) => `<option value="${x.id}" ${x.id === d.devisId ? "selected" : ""}>${esc(nameOf(x) + " · " + L.eur(L.ttcOf(x)))}</option>`).join("")}</select>`)}
@@ -727,7 +727,7 @@ function openEdit(id, preset = {}) {
       };
       if (p.ttc == null && p.ht != null) p.ttc = p.ht + (p.tva || 0);
       if (["devis", "facture", "commande", "paiement"].includes(kind)) p.status = v.status;
-      if (L.SPEND.includes(kind)) { p.dueDate = L.validDate(v.dueDate); p.paidDate = L.validDate(v.paidDate); p.paidBy = v.paidBy.trim() || null; if (L.isPaid(p) && !p.paidDate) p.paidDate = L.today(); }
+      if (L.SPEND.includes(kind)) { p.dueDate = L.validDate(v.dueDate); p.paidDate = L.validDate(v.paidDate); p.paidBy = L.canonPayer(v.paidBy.trim(), engine.settings()).name; if (L.isPaid(p) && !p.paidDate) p.paidDate = L.today(); }
       if (kind === "devis") p.estimate = L.num(v.estimate);
       if (kind === "facture") { p.retenue = L.num(v.retenue); p.devisId = v.devisId || null; p.isMoe = !!v.isMoe; }
       if (kind === "commande") {
@@ -849,7 +849,7 @@ function openSettings(sec) {
       <div class="frow">${FIELD("Adresse Gmail", inp("gmailEmail", l.gmailEmail, "email"))}${FIELD("Relever depuis le", inp("gmailSince", s.gmailSince || L.addDays(L.today(), -90), "date"))}</div>
       ${FIELD("Filtre Gmail", inp("gmailQuery", s.gmailQuery || engine.DEFAULT_GMAIL_QUERY), "Exclut déjà les promotions et réseaux sociaux.")}
       <div class="acts"><button type="button" data-a="gmail-sync">${ic("refresh")} Relever maintenant</button>${gmail.everConnected() ? `<button type="button" data-a="gmail-off">${ic("logout")} Déconnecter</button>` : ""}</div></div></div>
-    <div class="box fold ${setOpen("foyer") ? "open" : ""}"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("user")} <span>Le foyer</span>${chev()}</h4><div class="fb">${FIELD("Les personnes (une par ligne)", `<textarea name="members" style="min-height:70px">${esc(membersList().join("\n"))}</textarea>`)}
+    <div class="box fold ${setOpen("foyer") ? "open" : ""}"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("user")} <span>Le foyer</span>${chev()}</h4><div class="fb">${FIELD("Les personnes (une par ligne)", `<textarea name="members" style="min-height:70px">${esc(membersList().join("\n"))}</textarea>`)}${FIELD("Qui paie", `<textarea name="payers" style="min-height:90px">${esc(typeof s.payers === "string" ? s.payers : L.DEFAULT_PAYERS)}</textarea>`, "Un par ligne. Après « : », les autres noms déjà utilisés pour la même personne, séparés par des virgules.")}
       <label class="toggle"><input type="checkbox" name="sound" ${l.sound === false ? "" : "checked"}> Petits sons de l'interface</label></div></div>
     <div class="box fold ${setOpen("lots") ? "open" : ""}"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("hammer")} <span>Lots</span>${chev()}</h4><div class="fb">${FIELD("Un lot par ligne", `<textarea name="lots" style="min-height:220px">${esc(s.lots.join("\n"))}</textarea>`)}</div></div>
     <button class="btn primary" type="submit" style="padding:14px">${ic("check")} Enregistrer</button>
@@ -876,7 +876,7 @@ async function saveSettingsForm(f) {
   const lots = v.lots.split("\n").map((x) => x.trim()).filter(Boolean);
   const funding = v.funding.split("\n").map((l) => { const [n, a] = l.split(";"); return { name: (n || "").trim(), amount: L.num(a) }; }).filter((x) => x.name && x.amount != null);
   const members = v.members.split("\n").map((x) => x.trim()).filter(Boolean);
-  await store.saveShared({ members: members.length ? members : DEFAULT_MEMBERS, funding, moeName: v.moeName.trim(), budget: L.num(v.budget), receptionDate: L.validDate(v.receptionDate), gmailClientId: v.gmailClientId.trim(), gmailSince: L.validDate(v.gmailSince), gmailQuery: v.gmailQuery.trim(), lots: lots.length ? lots : L.DEFAULT_LOTS });
+  await store.saveShared({ members: members.length ? members : DEFAULT_MEMBERS, payers: (v.payers || "").trim() || L.DEFAULT_PAYERS, funding, moeName: v.moeName.trim(), budget: L.num(v.budget), receptionDate: L.validDate(v.receptionDate), gmailClientId: v.gmailClientId.trim(), gmailSince: L.validDate(v.gmailSince), gmailQuery: v.gmailQuery.trim(), lots: lots.length ? lots : L.DEFAULT_LOTS });
   if (v.sbUrl.trim() !== (prev.sbUrl || "") || v.sbKey.trim() !== (prev.sbKey || "")) await sync.init(store.local()).catch((e) => toast(e.message, "alert-triangle"));
   if (v.gmailClientId.trim()) gmail.preload(v.gmailClientId.trim());
   if (v.openaiKey.trim() && !prev.openaiKey) { const n = await engine.retryWaiting(); if (n) toast(`${n} document${n > 1 ? "s" : ""} en cours d'analyse`, "sparkles"); }
@@ -1224,6 +1224,20 @@ window.addEventListener("paste", (e) => {
 // ---------- foyer, petites touches ----------
 const DEFAULT_MEMBERS = ["Floriane", "Yoann"];
 const membersList = () => { const m = engine.settings().members; return Array.isArray(m) && m.length ? m : DEFAULT_MEMBERS; };
+// payeurs proposés : ceux des réglages d'abord, puis les autres déjà vus (noms ramenés à leur forme simple)
+const payerChoices = () => [...new Set([...L.payerGroups(engine.settings()).map((g) => g.name), ...L.payersOf(store.all(), engine.settings())])].filter((x) => !x.includes(" + "));
+// remet au propre les payeurs déjà saisis (« Flo » → Floriane, « Elisabeth C/C » → Parents + virement)
+async function tidyPayers() {
+  const s = engine.settings();
+  const fix = [];
+  for (const d of store.all()) {
+    if (d.type !== "doc" || d.deleted || !d.paidBy) continue;
+    const c = L.canonPayer(d.paidBy, s);
+    if (c.name && (c.name !== d.paidBy || (c.how && !d.paidHow))) fix.push({ id: d.id, paidBy: c.name, ...(c.how && !d.paidHow ? { paidHow: c.how } : {}) });
+  }
+  if (fix.length) await store.putMany(fix);
+  return fix.length;
+}
 const ICON_APP = () => `<img src="img/app.webp" alt="" style="width:100%;height:100%;border-radius:22px;object-fit:cover" onerror="this.replaceWith(document.createTextNode(''))">`;
 const FUN_DONE = ["Tête libre, mission accomplie.", "Plus rien sur la pile. Café ?", "Le chantier peut attendre, toi tu souffles.", "Rien à trancher : c'est rare, savoure.", "Tout est rangé, même les miettes."];
 const FUN_SWIPE = ["Et hop, un de moins !", "Rangé.", "Tu gères.", "Chantier sous contrôle.", "Un pas de plus vers la crémaillère.", "Hop, classé."];
@@ -1316,7 +1330,7 @@ function deckHTML(tiles) {
   const j = (x) => esc(JSON.stringify(x));
   let body = "";
   if (sp.body === "payer") {
-    const who = [...new Set([...membersList(), ...(t.payers || [])])].slice(0, 6);
+    const who = payerChoices().slice(0, 6);
     body = `<div class="people sw-people">${who.map((p) => `<button class="person" data-a="deck-do" data-dir="1" data-spec="${j({ p: { paidBy: p }, s: "yes" })}">${membersList().includes(p) ? personAvatar(p, membersList().indexOf(p), 44) : avatar(p, "", 44, false)}<b>${esc(p)}</b></button>`).join("")}</div>`;
   } else if (sp.body === "lot") {
     body = `<select class="sw-select" data-c="deck-lot" aria-label="Secteur"><option value="">Choisir le secteur…</option>${engine.settings().lots.map((l) => `<option>${esc(l)}</option>`).join("")}</select>`;
@@ -1654,7 +1668,7 @@ function flowBody(step, f) {
         <div class="acts" style="margin-top:12px"><input type="date" id="flDate" value="${esc(d.date || "")}" aria-label="Autre date"><button class="primary" data-a="fl-date">OK</button></div>`;
     }
     case "payer": {
-      const ppl = [...new Set([...membersList(), ...L.payersOf(store.all())])].slice(0, 8);
+      const ppl = payerChoices().slice(0, 8);
       return H("Qui a payé ?") + `<div class="people">${ppl.map((p) => `<button class="person ${d.paidBy === p ? "on" : ""}" data-a="fl-set" data-k="paidBy" data-v="${esc(p)}">${membersList().includes(p) ? personAvatar(p, membersList().indexOf(p), 54) : avatar(p, "", 54, false)}<b>${esc(p)}</b></button>`).join("")}</div>
         <div class="acts" style="margin-top:12px"><input id="flPayer" placeholder="Quelqu'un d'autre"><button class="primary" data-a="fl-payer">OK</button></div>`;
     }
@@ -1887,7 +1901,7 @@ Object.assign(actions, {
     flowNext();
   },
   "fl-date": () => { const v = L.validDate($("#flDate")?.value); if (!v) return toast("Choisis une date", "calendar"); ui.flow.d.date = v; flowNext(); },
-  "fl-payer": () => { const v = ($("#flPayer")?.value || "").trim(); if (!v) return; ui.flow.d.paidBy = v; flowNext(); },
+  "fl-payer": () => { const v = ($("#flPayer")?.value || "").trim(); if (!v) return; ui.flow.d.paidBy = L.canonPayer(v, engine.settings()).name; flowNext(); },
   "fl-title": () => { const v = ($("#flTitle")?.value || "").trim(); if (!v) return; ui.flow.d.title = v; flowNext(); },
   "fl-paste": async () => { try { const t = await navigator.clipboard.readText(); $("#flTrack").value = t.trim(); } catch { toast("Colle le numéro avec un appui long dans la case", "clipboard-text"); } },
   "fl-rmphoto": (el) => { ui.flow.d.text = $("#flText")?.value || ""; ui.flow.d.photos.splice(Number(el.dataset.v), 1); renderFlow(); },
@@ -2195,7 +2209,9 @@ async function start() {
   // juste après une mise à jour : on le dit, et on nettoie l'adresse
   if (/[?&]v=/.test(location.search)) { history.replaceState(null, "", location.pathname + location.hash); setTimeout(() => toast("App mise à jour", "sparkles"), 1200); }
   await store.open();
+  let tidyT = null;
   store.onChange(() => {
+    clearTimeout(tidyT); tidyT = setTimeout(tidyPayers, 2500);
     render();
     refreshSheet();
     if (sync.isOn() && store.dirtyItems().length) { clearTimeout(pushTimer); pushTimer = setTimeout(() => sync.syncNow(), 2500); }
