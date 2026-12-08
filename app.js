@@ -839,7 +839,7 @@ function openSettings(sec) {
     <div class="box fold ${setOpen("sync") ? "open" : ""}" id="sec-sync"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("cloud")} <span>Partage entre appareils</span>${chev()}</h4><div class="fb">
       <div class="small muted">${st.email ? `Connecté : ${esc(st.email)} · ${st.state === "error" ? "erreur : " + esc(st.lastError) : "synchronisé"}` : st.configured ? "Pas encore connecté." : "Pour retrouver les mêmes données sur tous vos appareils."}</div>
       ${FIELD("Adresse du projet Supabase", inp("sbUrl", l.sbUrl, "url", 'placeholder="https://xxxx.supabase.co"'))}
-      ${FIELD("Clé publique (anon)", inp("sbKey", l.sbKey, "password", 'autocomplete="off"'))}
+      ${FIELD("Clé publique (publishable ou anon)", inp("sbKey", l.sbKey, "password", 'autocomplete="off"'), "Supabase → Settings → API Keys. Jamais la clé secrète.")}
       ${l.sbUrl && l.sbKey ? `<button type="button" class="btn" data-a="config-link">${ic("link")} Lien pour un autre appareil</button>` : ""}
       ${st.email ? `<div class="acts"><button type="button" data-a="sync-now">${ic("refresh")} Synchroniser</button><button type="button" data-a="logout">${ic("logout")} Déconnexion</button></div>` :
         `<div class="frow">${FIELD("E-mail", inp("sbEmail", l.sbEmail, "email", 'autocomplete="username"'))}${FIELD("Mot de passe", `<input name="sbPass" type="password" autocomplete="current-password">`)}</div><button type="button" class="btn primary" data-a="login">${ic("lock")} Se connecter</button>`}</div></div>
