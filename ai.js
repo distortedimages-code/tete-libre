@@ -1,5 +1,6 @@
 // Appels à ChatGPT (API Responses d'OpenAI) : analyse de documents, tri des mails, comparaison de versions.
 import * as sync from "./sync.js";
+import { fetchRetry } from "./net.js";
 
 export const MODELS = [
   { id: "gpt-6.1-terra", label: "GPT-6.1 Terra · précis (conseillé)" },
@@ -223,10 +224,13 @@ function friendly(status, data) {
 
 async function call(body, cfg) {
   if (cfg.key) {
-    const r = await fetch("https://api.openai.com/v1/responses", {
+    const r = await fetchRetry("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key },
       body: JSON.stringify(body),
+    }, {
+      // trop de demandes d'un coup ou serveur occupé : on patiente et on réessaie (pas pour un crédit épuisé)
+      retry: async (r) => r.status >= 500 || (r.status === 429 && !/quota|billing/i.test(await r.text().catch(() => ""))),
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(friendly(r.status, data));

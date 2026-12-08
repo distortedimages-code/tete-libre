@@ -4,6 +4,7 @@ import * as ai from "./ai.js";
 import * as ingest from "./ingest.js";
 import * as gmail from "./gmail.js";
 import * as sync from "./sync.js";
+import { isNetErr, NET_MSG } from "./net.js";
 import {
   DEFAULT_LOTS, today, addDays, parseISO, validDate, num, norm, sameName, currentDocs, ttcOf, computeBudget,
 } from "./logic.js";
@@ -92,7 +93,7 @@ async function addPhotoSet(srcs, kind) {
   const ph = {
     id, type: "doc", kind: "autre", title: kind === "pages" ? `Document de ${srcs.length} pages` : `${srcs.length} photos`, files, thumb: thumbs[0], thumbs,
     hash: await ingest.sha256(new TextEncoder().encode(srcs.map((x) => x.hash).join("|"))), hashes: srcs.map((x) => x.hash),
-    pages: kind === "pages" ? srcs.length : null, createdAt: Date.now(), analysis: engineOk() ? "pending" : "waiting",
+    pages: kind === "pages" ? srcs.length : null, createdAt: Date.now(), analysis: engineOk() ? "pending" : "waiting", runBy: store.DEVICE, runAt: Date.now(),
   };
   await store.put(ph);
   const src = { kind, srcs: srcs.map((x) => ({ blob: x.blob, name: x.name })) };
@@ -138,7 +139,7 @@ async function addDocSource(src) {
   if (src.blob) { const fid = store.uid("f"); await store.putBlob(fid, src.blob); files.push(fileMeta(fid, src)); }
   const ph = {
     id, type: "doc", kind: "autre", title: stem(src.name), files, thumb: src.thumb || null, hash: src.hash,
-    text: src.kind === "text" ? src.text : null, createdAt: Date.now(), analysis: engineOk() ? "pending" : "waiting",
+    text: src.kind === "text" ? src.text : null, createdAt: Date.now(), analysis: engineOk() ? "pending" : "waiting", runBy: store.DEVICE, runAt: Date.now(),
   };
   await store.put(ph);
   if (engineOk()) enqueue(() => runDocAnalysis(store.get(id), src));
@@ -157,14 +158,14 @@ async function addMailSource(src, extra = {}) {
     date: m.date, body: (src.text || "").slice(0, 8000), relevant: prev.relevant ?? true, seen: prev.seen ?? false,
     files: [{ id: fid, name: (m.subject || "mail").slice(0, 60) + ".eml", mime: "message/rfc822", size: src.blob.size }],
     attachments: src.attachments.map((a) => ({ name: a.name, mime: a.mime, size: a.size })),
-    analysis: engineOk() ? "pending" : "waiting", createdAt: prev.createdAt || Date.now(),
+    analysis: engineOk() ? "pending" : "waiting", runBy: store.DEVICE, runAt: Date.now(), createdAt: prev.createdAt || Date.now(),
   });
   if (engineOk()) enqueue(() => runMailAnalysis(store.get(id), src));
 }
 
 // ---------- analyses ----------
 async function runDocAnalysis(ph, src) {
-  await store.put({ id: ph.id, analysis: "running", error: null });
+  await store.put({ id: ph.id, analysis: "running", error: null, runBy: store.DEVICE, runAt: Date.now() });
   try {
     const multi = src.kind === "pages" || src.kind === "batch";
     const parts = src.kind === "text" ? [{ type: "input_text", text: src.text }] : multi ? await photoParts(src) : await ingest.partsFor(src.kind, src.blob, src.name);
@@ -190,7 +191,7 @@ async function runDocAnalysis(ph, src) {
 }
 
 async function runMailAnalysis(mail, src) {
-  await store.put({ id: mail.id, analysis: "running", error: null });
+  await store.put({ id: mail.id, analysis: "running", error: null, runBy: store.DEVICE, runAt: Date.now() });
   try {
     const parts = await ingest.mailParts(src);
     const res = await ai.analyse(parts, ctx(), cfg());
@@ -445,10 +446,49 @@ export async function reanalyse(item) {
     if (!blob) throw new Error("Fichier indisponible sur cet appareil");
     src = { kind: ingest.typeOf({ name: f.name, type: f.mime }), blob, name: f.name };
   }
-  await store.put({ id: item.id, analysis: "pending" });
+  await store.put({ id: item.id, analysis: "pending", runBy: store.DEVICE, runAt: Date.now() });
   enqueue(() => runDocAnalysis(store.get(item.id), src));
 }
 
+// Reprend ce qui a été interrompu (app fermée, rechargée ou coupée du réseau).
+// Ne touche pas aux analyses en cours sur un autre appareil, sauf si elles sont restées bloquées longtemps.
+function orphan(it) {
+  if (it.deleted) return false;
+  const stuck = ["running", "pending"].includes(it.analysis) || (it.analysis === "error" && isNetErr(it.error));
+  if (!stuck) return false;
+  if (!it.runBy || it.runBy === store.DEVICE) return true;
+  return Date.now() - (it.runAt || it.updatedAt || 0) > 30 * 60 * 1000;
+}
+export const unfinishedGmail = () => store.all().filter((m) => m.type === "mail" && m.gmailId && !(m.files || []).length && orphan(m));
+export async function resumeAll() {
+  if (!engineOk() || busy() || gstate.running) return { n: 0, gmailLeft: 0 };
+  let n = 0;
+  for (const it of store.all()) {
+    if (!orphan(it) || (it.type === "mail" && it.gmailId && !(it.files || []).length)) continue;
+    try { await reanalyse(it); n++; } catch { /* ignoré */ }
+  }
+  const left = unfinishedGmail();
+  if (left.length && gmail.connected()) finishGmail(left.map((m) => m.id)).catch(() => {});
+  return { n, gmailLeft: gmail.connected() ? 0 : left.length };
+}
+// termine l'analyse des mails Gmail restés en route
+export async function finishGmail(ids) {
+  if (gstate.running) return;
+  gset({ running: true, step: "Analyse des pièces jointes", done: 0, total: ids.length, error: "" });
+  let n = 0;
+  try {
+    for (const id of ids) {
+      const m = store.get(id);
+      if (m && !m.deleted) {
+        try { await deepGmail(m); } catch (e) { if (e.message === "AUTH") throw e; await store.put({ id, analysis: "error", error: isNetErr(e) ? NET_MSG : e.message }); if (isNetErr(e)) throw e; }
+      }
+      gset({ done: ++n });
+    }
+    gset({ running: false, step: "" });
+  } catch (e) {
+    gset({ running: false, step: "", error: e.message === "AUTH" ? "Reconnexion Google nécessaire : touche Relever" : isNetErr(e) ? "Interrompu : ça reprend dès que tu reviens dans l'app" : e.message });
+  }
+}
 export async function retryWaiting() {
   if (!engineOk()) return 0;
   let n = 0;
@@ -499,7 +539,7 @@ async function deepGmail(mail) {
 export async function syncGmail() {
   if (gstate.running) return;
   if (!engineOk()) throw new Error("NO_KEY");
-  gset({ running: true, step: "Recherche des nouveaux mails…", done: 0, total: 0, error: "" });
+  gset({ running: true, step: "Recherche des nouveaux mails…", done: 0, total: 0, error: "", net: false });
   try {
     const s = settings();
     const meta = store.get("gmail-meta") || { id: "gmail-meta", type: "meta" };
@@ -511,8 +551,9 @@ export async function syncGmail() {
     const fresh = ids.filter((id) => !known.has(id));
     gset({ step: "Lecture des mails", total: fresh.length, done: 0 });
     const lights = [];
+    let failed = 0;
     for (let i = 0; i < fresh.length; i += 5) {
-      const batch = await Promise.all(fresh.slice(i, i + 5).map((id) => gmail.getLight(id).catch(() => null)));
+      const batch = await Promise.all(fresh.slice(i, i + 5).map((id) => gmail.getLight(id).catch((e) => { if (e.message === "AUTH") throw e; failed++; return null; })));
       lights.push(...batch.filter(Boolean));
       gset({ done: lights.length });
     }
@@ -548,17 +589,21 @@ export async function syncGmail() {
       }
       gset({ done: Math.min(lights.length, i + 12) });
     }
+    // mails restés en route lors d'un relevé précédent
+    for (const m of unfinishedGmail()) if (!deep.includes(m.id)) deep.push(m.id);
     gset({ step: "Analyse des pièces jointes", done: 0, total: deep.length });
     let n = 0;
     for (const id of deep) {
-      try { await deepGmail(store.get(id)); } catch (e) { await store.put({ id, analysis: "error", error: e.message }); }
+      try { await deepGmail(store.get(id)); } catch (e) { if (e.message === "AUTH") throw e; await store.put({ id, analysis: "error", error: isNetErr(e) ? NET_MSG : e.message }); if (isNetErr(e)) throw e; }
       gset({ done: ++n });
     }
-    await store.put({ ...meta, lastSync: started, lastCount: lights.filter((m) => store.get("m_" + m.id)?.relevant).length });
+    // si des mails n'ont pas pu être lus, on garde l'ancienne date pour les reprendre au prochain relevé
+    await store.put({ ...meta, ...(failed ? {} : { lastSync: started }), lastCount: lights.filter((m) => store.get("m_" + m.id)?.relevant).length });
     gset({ running: false, step: "" });
     return { scanned: lights.length, relevant: store.get("gmail-meta").lastCount };
   } catch (e) {
-    gset({ running: false, step: "", error: e.message });
+    const msg = e.message === "AUTH" ? "Reconnexion Google nécessaire : touche Relever" : isNetErr(e) ? "Interrompu : ça reprend dès que tu reviens dans l'app" : e.message;
+    gset({ running: false, step: "", error: msg, net: isNetErr(e) });
     throw e;
   }
 }

@@ -1,4 +1,5 @@
 // Accès en lecture seule à Gmail (connexion Google dans le navigateur, aucun serveur).
+import { fetchRetry } from "./net.js";
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 const API = "https://gmail.googleapis.com/gmail/v1/users/me/";
 let token = null, tokenExp = 0, tokenClient = null, loading = null, clientIdLoaded = null;
@@ -64,7 +65,7 @@ async function api(path, params = {}) {
   if (!connected()) throw new Error("AUTH");
   const u = new URL(API + path);
   for (const [k, v] of Object.entries(params)) if (v != null) u.searchParams.set(k, v);
-  const r = await fetch(u, { headers: { Authorization: "Bearer " + token } });
+  const r = await fetchRetry(u, { headers: { Authorization: "Bearer " + token } }, { retry: (x) => x.status === 429 || x.status >= 500 });
   if (r.status === 401) { token = null; throw new Error("AUTH"); }
   if (!r.ok) throw new Error(`Gmail : erreur ${r.status}`);
   return r.json();

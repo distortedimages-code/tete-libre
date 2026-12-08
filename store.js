@@ -26,6 +26,8 @@ export async function open() {
   for (const it of all) items.set(it.id, it);
 }
 
+// identifiant de cet appareil (pour savoir qui a lancé une analyse)
+export const DEVICE = (() => { try { let d = localStorage.getItem("tete-libre-device"); if (!d) { d = "dev_" + Math.random().toString(36).slice(2, 10); localStorage.setItem("tete-libre-device", d); } return d; } catch { return "dev_x"; } })();
 export const uid = (p = "x") => p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const all = () => [...items.values()];
 export const get = (id) => items.get(id);

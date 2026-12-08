@@ -189,14 +189,16 @@ function vHome({ all, s, tiles, alerts, docs }) {
     const gs = engine.gmailState();
     const meta = store.get("gmail-meta");
     const last = meta?.lastSync ? `relevé ${L.relDays(L.iso(new Date(meta.lastSync)))}` : "jamais relevé";
-    h += `<div class="banner c-gray" style="cursor:default">${ic("mail")}<div style="flex:1"><b>Gmail</b><br><span class="small">${gs.running ? esc(gs.step) + (gs.total ? ` · ${gs.done}/${gs.total}` : "") : gs.error ? "Erreur : " + esc(gs.error) : last}</span></div>
+    const left = gs.running ? 0 : engine.unfinishedGmail().length;
+    const line = gs.running ? esc(gs.step) + (gs.total ? ` · ${gs.done}/${gs.total}` : "") + `<br><span class="muted">Garde l'app ouverte, l'écran reste allumé</span>` : gs.error ? esc(gs.error) : left ? `${left} mail${left > 1 ? "s" : ""} à terminer : touche Relever` : last;
+    h += `<div class="banner c-${!gs.running && (gs.error || left) ? "amber" : "gray"}" style="cursor:default">${ic("mail")}<div style="flex:1;min-width:0"><b>Gmail</b><br><span class="small">${line}</span></div>
       <button class="btn ${gs.running ? "" : "primary"}" style="flex:none" data-a="gmail-sync">${gs.running ? ic("loader-2", "spin") : ic("refresh")} Relever</button></div>`;
   }
 
   if (proc.length) {
     h += foldSec("home-proc", "En cours", proc.length, `<div class="proc">` + proc.map((x) => {
       const waiting = x.analysis === "waiting";
-      return `<div class="p" data-a="${x.type === "mail" ? "open-mail" : "open"}" data-id="${x.id}">${thumbHTML(x)}<div style="min-width:0"><span><b>${esc(x.title || x.subject || "Document")}</b></span><span class="muted">${waiting ? "en attente de ChatGPT" : "lecture…"}</span></div>${waiting ? "" : ic("loader-2", "spin")}</div>`;
+      return `<div class="p" data-a="${x.type === "mail" ? "open-mail" : "open"}" data-id="${x.id}">${thumbHTML(x)}<div style="min-width:0"><span><b>${esc(x.title || x.subject || "Document")}</b></span><span class="muted">${waiting ? "en attente de ChatGPT" : x.type === "mail" && x.gmailId && !(x.files || []).length && !gmail.connected() && !engine.gmailState().running ? "à finir : touche Relever" : x.analysis === "error" ? "interrompu, ça reprend" : "lecture…"}</span></div>${waiting ? "" : ic("loader-2", "spin")}</div>`;
     }).join("") + `</div>`, proc.length <= 4);
   }
 
@@ -2354,11 +2356,34 @@ async function checkUpdate() {
 // on recharge seulement quand rien n'est en cours (fiche ouverte, saisie, analyse)
 function applyUpdate() {
   if (!updateTo) return;
-  const busy = ui.sheet || document.activeElement?.matches?.("input,textarea,select") || store.all().some((x) => x.analysis === "running") || document.querySelector(".swipe.dragging");
+  const busy = ui.sheet || document.activeElement?.matches?.("input,textarea,select") || engine.busy() > 0 || engine.gmailState().running || document.querySelector(".swipe.dragging, .tour");
   if (busy) return void setTimeout(applyUpdate, 4000);
   location.replace(location.pathname + "?v=" + updateTo + location.hash);
 }
+// ---------- reprise après coupure, écran allumé pendant le travail ----------
+async function resumeNow() {
+  try {
+    const r = await engine.resumeAll();
+    if (r.n) toast(`Je reprends ${r.n} analyse${r.n > 1 ? "s" : ""} interrompue${r.n > 1 ? "s" : ""}`, "refresh");
+  } catch { /* ignoré */ }
+}
+function onBackToApp() {
+  const gs = engine.gmailState();
+  if (engine.busy() || gs.running) return updWake();
+  if (gs.net && gmail.connected()) engine.syncGmail().catch(() => {});
+  else resumeNow();
+}
+let wake = null;
+async function updWake() {
+  const on = engine.busy() > 0 || engine.gmailState().running;
+  try {
+    if (on && !wake && navigator.wakeLock && document.visibilityState === "visible") { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); }
+    else if (!on && wake) { await wake.release(); wake = null; }
+  } catch { wake = null; }
+}
 async function start() {
+  engine.onBusy(updWake);
+  engine.onGmail(updWake);
   store.setAuditor((prev, next) => { audit.setMe(store.local().prenom); audit.record(prev, next); });
   // juste après une mise à jour : on le dit, et on nettoie l'adresse
   if (/[?&]v=/.test(location.search)) { history.replaceState(null, "", location.pathname + location.hash); setTimeout(() => toast("App mise à jour", "sparkles"), 1200); }
@@ -2385,7 +2410,8 @@ async function start() {
   else if (!store.local().setupDone && !ui.sheet) openSetup(null);
   else if ((store.local().tourSeen || 0) < TOUR_V && !ui.sheet) setTimeout(openTour, 700);
   setInterval(() => { if (document.visibilityState === "visible") sync.syncNow(); }, 60000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { sync.syncNow(); checkUpdate(); } });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { sync.syncNow(); checkUpdate(); setTimeout(onBackToApp, 800); } });
+  setTimeout(resumeNow, 2500);
   window.addEventListener("pageshow", (e) => { if (e.persisted) checkUpdate(); });
   setInterval(checkUpdate, 30 * 60 * 1000);
   setTimeout(checkUpdate, 1500);
