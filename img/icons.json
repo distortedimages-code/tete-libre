@@ -165,5 +165,17 @@
   "mairie": true,
   "energie": true
  },
+ "tour": {
+  "welcome": true,
+  "drop": true,
+  "photo": true,
+  "sms": true,
+  "swipe": true,
+  "question": true,
+  "progress": true,
+  "moe": true,
+  "together": true,
+  "go": true
+ },
  "app": true
 }
