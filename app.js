@@ -2167,6 +2167,26 @@ Object.assign(actions, {
 
 // ---------- démarrage ----------
 let pushTimer = null;
+// ---------- mise à jour automatique ----------
+// BUILD est remplacé à la publication ; version.json donne la dernière version en ligne.
+const BUILD = "__BUILD__";
+let updateTo = null;
+async function checkUpdate() {
+  if (BUILD.startsWith("__") || !navigator.onLine) return;
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const { v } = await r.json();
+    if (v && v !== BUILD) { updateTo = v; applyUpdate(); }
+  } catch { /* hors ligne : on réessaiera */ }
+}
+// on recharge seulement quand rien n'est en cours (fiche ouverte, saisie, analyse)
+function applyUpdate() {
+  if (!updateTo) return;
+  const busy = ui.sheet || document.activeElement?.matches?.("input,textarea,select") || store.all().some((x) => x.analysis === "running") || document.querySelector(".swipe.dragging");
+  if (busy) return void setTimeout(applyUpdate, 4000);
+  location.replace(location.pathname + "?v=" + updateTo + location.hash);
+}
 async function start() {
   await store.open();
   store.onChange(() => {
@@ -2188,6 +2208,9 @@ async function start() {
   if (fromLink && !sync.isOn()) openSetup("sync");
   else if (!store.local().setupDone && !ui.sheet) openSetup(null);
   setInterval(() => { if (document.visibilityState === "visible") sync.syncNow(); }, 60000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sync.syncNow(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { sync.syncNow(); checkUpdate(); } });
+  window.addEventListener("pageshow", (e) => { if (e.persisted) checkUpdate(); });
+  setInterval(checkUpdate, 30 * 60 * 1000);
+  setTimeout(checkUpdate, 1500);
 }
 start();

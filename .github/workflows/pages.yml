@@ -19,6 +19,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Numéro de version (mise à jour automatique sur les téléphones)
+        run: |
+          V=${GITHUB_SHA::8}
+          echo "{\"v\":\"$V\"}" > version.json
+          sed -i "s/__BUILD__/$V/g" app.js
+          for f in *.js; do sed -i -E "s#(from |import\()\"\./([a-z0-9-]+)\.js\"#\1\"./\2.js?v=$V\"#g" "$f"; done
+          sed -i -E "s#(src|href)=\"(app\.js|styles\.css)\"#\1=\"\2?v=$V\"#g" index.html
+          grep -c "?v=$V" app.js index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
