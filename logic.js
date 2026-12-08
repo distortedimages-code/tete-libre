@@ -344,7 +344,7 @@ export function toICS(events) {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tete libre//Chantier//FR", "CALSCALE:GREGORIAN"];
   events.forEach((e, i) => {
     const d = e.date.replace(/-/g, "");
-    const uid = `${d}-${i}-${(e.docId || e.eventId || "x")}@tete-libre`;
+    const uid = `${d}-${i}-${(e.docId || e.eventId || e.todoId || "x")}@tete-libre`;
     lines.push("BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stamp}`);
     if (e.time && /^\d{2}:\d{2}$/.test(e.time)) {
       const t = e.time.replace(":", "") + "00";
@@ -355,7 +355,7 @@ export function toICS(events) {
     }
     lines.push(`SUMMARY:${esc(e.title)}`);
     if (e.sub) lines.push(`DESCRIPTION:${esc(e.sub)}`);
-    lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(e.title)}`, "TRIGGER:-P1D", "END:VALARM", "END:VEVENT");
+    lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(e.title)}`, `TRIGGER:${e.alarm || "-P1D"}`, "END:VALARM", "END:VEVENT");
   });
   lines.push("END:VCALENDAR");
   return lines.join("\r\n");

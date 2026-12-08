@@ -5,7 +5,7 @@ import * as ingest from "./ingest.js";
 import * as gmail from "./gmail.js";
 import * as sync from "./sync.js";
 import {
-  DEFAULT_LOTS, today, addDays, parseISO, validDate, num, norm, sameName, currentDocs, ttcOf,
+  DEFAULT_LOTS, today, addDays, parseISO, validDate, num, norm, sameName, currentDocs, ttcOf, computeBudget,
 } from "./logic.js";
 
 export const DEFAULT_GMAIL_QUERY = "-category:promotions -category:social -category:forums -in:chats";
@@ -45,7 +45,7 @@ function pump() {
   }
 }
 
-const findByHash = (h) => h && store.all().find((x) => !x.deleted && x.hash === h);
+const findByHash = (h) => h && store.all().find((x) => !x.deleted && (x.hash === h || (x.hashes || []).includes(h)));
 const stem = (n) => (n || "Document").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_-]+/g, " ").trim();
 const fileMeta = (id, src) => ({ id, name: src.name, mime: src.mime || src.blob?.type || "", size: src.blob?.size || 0 });
 
@@ -63,6 +63,64 @@ export async function ingestFiles(files) {
     res.added++;
   }
   return res;
+}
+
+// Photos déposées ensemble. mode :
+//  « auto »   : ChatGPT regroupe lui-même les pages d'un même document
+//  « groups » : regroupement choisi à la main (tableau de tableaux de fichiers)
+export async function ingestPhotos(files, { mode = "auto", groups = null } = {}) {
+  const res = { added: 0, dup: 0, errs: [], ids: [] };
+  const prep = [];
+  for (const f of files) {
+    try { const src = await ingest.prepare(f); if (!src) continue; if (findByHash(src.hash)) { res.dup++; continue; } prep.push({ f, src }); }
+    catch (e) { res.errs.push(`${f.name} : ${e.message}`); }
+  }
+  if (!prep.length) return res;
+  const bySrc = new Map(prep.map((x) => [x.f, x.src]));
+  const sets = mode === "groups" && groups ? groups.map((g) => g.map((f) => bySrc.get(f)).filter(Boolean)).filter((g) => g.length) : [prep.map((x) => x.src)];
+  for (const g of sets) {
+    res.ids.push(g.length === 1 ? await addDocSource(g[0]) : await addPhotoSet(g, mode === "groups" ? "pages" : "batch"));
+    res.added += g.length;
+  }
+  return res;
+}
+// kind « pages » : toutes les photos forment UN document ; « batch » : ChatGPT fait les paquets
+async function addPhotoSet(srcs, kind) {
+  const id = store.uid("d");
+  const files = [], thumbs = [];
+  for (const src of srcs) { const fid = store.uid("f"); await store.putBlob(fid, src.blob); files.push(fileMeta(fid, src)); thumbs.push(src.thumb || null); }
+  const ph = {
+    id, type: "doc", kind: "autre", title: kind === "pages" ? `Document de ${srcs.length} pages` : `${srcs.length} photos`, files, thumb: thumbs[0], thumbs,
+    hash: await ingest.sha256(new TextEncoder().encode(srcs.map((x) => x.hash).join("|"))), hashes: srcs.map((x) => x.hash),
+    pages: kind === "pages" ? srcs.length : null, createdAt: Date.now(), analysis: engineOk() ? "pending" : "waiting",
+  };
+  await store.put(ph);
+  const src = { kind, srcs: srcs.map((x) => ({ blob: x.blob, name: x.name })) };
+  if (engineOk()) enqueue(() => runDocAnalysis(store.get(id), src));
+  return id;
+}
+async function photoParts(src) {
+  const n = src.srcs.length;
+  const parts = [{ type: "input_text", text: src.kind === "pages"
+    ? `Ces ${n} photos sont les ${n} pages d'UN SEUL document, dans l'ordre. Renvoie un seul élément (source = « 1 »).`
+    : `Voici ${n} photos numérotées, prises à la suite. Une même pièce (facture, devis, bon de commande…) peut tenir sur plusieurs photos : regroupe-les en UN SEUL élément et mets dans source les numéros de ses photos séparés par des virgules (ex. « 1,2 »). Chaque photo appartient à un seul élément.` }];
+  for (let i = 0; i < n; i++) {
+    parts.push({ type: "input_text", text: src.kind === "pages" ? `Page ${i + 1} sur ${n}` : `Photo ${i + 1}` });
+    parts.push(...(await ingest.partsFor("image", src.srcs[i].blob, src.srcs[i].name)));
+  }
+  return parts;
+}
+// ajoute une page (photo) à un document existant puis le relit en entier
+export async function addPage(docId, file) {
+  const d = store.get(docId);
+  const src = await ingest.prepare(file);
+  if (!d || !src) return;
+  if (src.kind !== "image" && src.kind !== "pdf") throw new Error("Une photo ou un PDF, s'il te plaît");
+  const fid = store.uid("f");
+  await store.putBlob(fid, src.blob);
+  const files = [...(d.files || []), fileMeta(fid, src)];
+  await store.put({ id: docId, files, thumbs: [...(d.thumbs || (d.files || []).map(() => null)), src.thumb || null], hashes: [...(d.hashes || (d.hash ? [d.hash] : [])), src.hash], pages: files.length });
+  await reanalyse(store.get(docId));
 }
 
 export async function addText(text) {
@@ -108,9 +166,23 @@ async function addMailSource(src, extra = {}) {
 async function runDocAnalysis(ph, src) {
   await store.put({ id: ph.id, analysis: "running", error: null });
   try {
-    const parts = src.kind === "text" ? [{ type: "input_text", text: src.text }] : await ingest.partsFor(src.kind, src.blob, src.name);
+    const multi = src.kind === "pages" || src.kind === "batch";
+    const parts = src.kind === "text" ? [{ type: "input_text", text: src.text }] : multi ? await photoParts(src) : await ingest.partsFor(src.kind, src.blob, src.name);
     const res = await ai.analyse(parts, ctx(), cfg());
-    const ids = await applyResult(res, { ph: store.get(ph.id), files: () => ph.files || [], thumbs: () => ph.thumb });
+    let files = () => ph.files || [], thumbs = () => ph.thumb;
+    if (src.kind === "pages") res.items = (res.items || []).slice(0, 1).map((it) => ({ ...it, source: "*" }));
+    if (src.kind === "batch") {
+      // chaque élément récupère ses photos ; les photos oubliées forment un document à part
+      const nums = (x) => String(x || "").match(/\d+/g)?.map(Number).filter((k) => k >= 1 && k <= ph.files.length) || [];
+      const used = new Set();
+      const items = (res.items || []).map((it) => { const pg = nums(it.source).filter((k) => !used.has(k)); pg.forEach((k) => used.add(k)); return { ...it, _p: pg }; }).filter((it) => it._p.length || it.kind !== "autre");
+      for (let k = 1; k <= ph.files.length; k++) if (!used.has(k)) items.push({ ...EMPTY_ITEM, title: `Photo ${k}`, summary: "Rien de chiffré lu sur cette photo.", _p: [k] });
+      res.items = items.map((it, i) => ({ ...it, source: "p" + i }));
+      const pagesOf = (source) => res.items.find((x) => x.source === source)?._p || [];
+      files = (source) => pagesOf(source).map((k) => ph.files[k - 1]);
+      thumbs = (source) => { const k = pagesOf(source)[0]; return k ? (ph.thumbs || [])[k - 1] || null : null; };
+    }
+    const ids = await applyResult(res, { ph: store.get(ph.id), files, thumbs });
     window.dispatchEvent(new CustomEvent("tl:filed", { detail: { ph: ph.id, ids } }));
   } catch (e) {
     await store.put({ id: ph.id, analysis: e.message === "NO_KEY" ? "waiting" : "error", error: e.message === "NO_KEY" ? null : e.message });
@@ -154,6 +226,7 @@ async function runMailAnalysis(mail, src) {
 }
 
 const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+const EMPTY_ITEM = { kind: "autre", supplier: null, supplier_email: null, is_moe: false, lot: "?", number: null, date: null, amount_ht: null, amount_tva: null, amount_ttc: null, tva_rate: null, retenue_garantie: null, due_date: null, paid: "inconnu", order_number: null, tracking_number: null, carrier: null, tracking_url: null, expected_delivery: null, delivered_date: null, online_purchase: false, return_days: null, return_deadline: null, return_info: null, match_id: null, version_of: null, events: [], question: null, question_event: null, doubts: [] };
 const time = (t) => (t && /^\d{1,2}:\d{2}$/.test(t) ? t.padStart(5, "0") : null);
 
 function docFromItem(it, base, s) {
@@ -251,6 +324,7 @@ async function applyResult(res, { ph = null, mail = null, files, thumbs }) {
   const items = res.items || [];
   for (const it of items) {
     const base = { files: files(it.source) || [], thumb: thumbs(it.source) || null };
+    if (it._p) base.pages = it._p.length;
     if (mail) base.mailId = mail.id;
     const docs = currentDocs(store.all()).filter((d) => !ph || d.id !== ph.id);
     let target = it.match_id ? store.get(it.match_id) : null;
@@ -360,7 +434,11 @@ export async function reanalyse(item) {
   }
   let src;
   if (item.text && !item.files?.length) src = { kind: "text", name: item.title, text: item.text };
-  else {
+  else if ((item.files || []).length > 1 && item.files.every((f) => ingest.typeOf({ name: f.name, type: f.mime }) === "image")) {
+    const srcs = [];
+    for (const f of item.files) { const blob = await storedBlob(f); if (!blob) throw new Error("Photo indisponible sur cet appareil"); srcs.push({ blob, name: f.name }); }
+    src = { kind: "pages", srcs };
+  } else {
     const f = item.files?.[0];
     if (!f) throw new Error("Pas de fichier à analyser");
     const blob = await storedBlob(f);
@@ -566,4 +644,37 @@ export async function analyseConversation(files, note) {
   const parts = [];
   for (const f of files) parts.push(...(await ingest.partsFor("image", f, f.name)));
   return ai.analyseConversation(parts, note, { ...ctx(), me: store.local().prenom || "" }, cfg());
+}
+
+// ---------- le point du chantier avec ChatGPT ----------
+export function coachState(me) {
+  const s = settings(), all = store.all();
+  const docs = currentDocs(all);
+  const B = computeBudget(all, s);
+  const lines = [`Aujourd'hui : ${today()}.`, me ? `Prénom : ${me}.` : "", s.moeName ? `Maître d'œuvre : ${s.moeName}.` : "",
+    s.receptionDate ? `Réception des travaux : ${s.receptionDate}.` : "Réception des travaux : pas encore fixée.",
+    B.budget ? `Budget ${Math.round(B.budget)} € ; engagé ${Math.round(B.engaged)} € ; payé ${Math.round(B.paid)} € ; à payer ${Math.round(B.toPay + B.unknown)} €.` : `Payé ${Math.round(B.paid)} € ; à payer ${Math.round(B.toPay + B.unknown)} €.`];
+  lines.push("\nLots (lot | devis signés € | facturé € | payé €) :");
+  for (const l of B.lots) lines.push(`- ${l.lot} | ${Math.round(l.devis)} | ${Math.round(l.spent)} | ${Math.round(l.paid)}`);
+  const unpaid = docs.filter((d) => ["facture", "commande", "paiement"].includes(d.kind) && (d.status === "a_payer" || d.status === "inconnu")).slice(0, 25);
+  if (unpaid.length) { lines.push("\nÀ payer ou à confirmer (fournisseur | montant | échéance | statut) :"); for (const d of unpaid) lines.push(`- ${d.supplier || d.title} | ${Math.round(ttcOf(d))} | ${d.dueDate || "?"} | ${d.status}`); }
+  const pend = docs.filter((d) => d.kind === "devis" && d.status !== "signe" && d.status !== "refuse").slice(0, 15);
+  if (pend.length) { lines.push("\nDevis non signés (fournisseur | lot | montant | date) :"); for (const d of pend) lines.push(`- ${d.supplier || d.title} | ${d.lot || "?"} | ${Math.round(ttcOf(d))} | ${d.date || "?"}`); }
+  const ev = store.live("event").filter((e) => e.date >= addDays(today(), -7)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 15);
+  if (ev.length) { lines.push("\nAgenda :"); for (const e of ev) lines.push(`- ${e.date}${e.time ? " " + e.time : ""} · ${e.title}`); }
+  const parcels = docs.filter((d) => d.kind === "commande" && d.delivery === "a_livrer").slice(0, 10);
+  if (parcels.length) { lines.push("\nColis attendus :"); for (const d of parcels) lines.push(`- ${d.title} · ${d.supplier || ""} · prévu ${d.expectedDate || "?"}`); }
+  const todos = store.live("todo").filter((t) => !t.done).slice(0, 20);
+  if (todos.length) { lines.push("\nDéjà dans sa liste « À faire » :"); for (const t of todos) lines.push(`- ${t.title}${t.date ? " (" + t.date + ")" : ""}`); }
+  const griefs = store.live("grief").filter((g) => g.status !== "regle").slice(0, 10);
+  if (griefs.length) { lines.push("\nSoucis notés avec le maître d'œuvre :"); for (const g of griefs) lines.push(`- ${g.text}`); }
+  const notes = store.live("note").filter((n) => n.text).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 6);
+  if (notes.length) { lines.push("\nDernières notes de chantier :"); for (const n of notes) lines.push(`- ${n.lot || "Chantier"} : ${n.text.slice(0, 200)}`); }
+  return lines.filter(Boolean).join("\n").slice(0, 12000);
+}
+export async function runCoach(me) {
+  if (!engineOk()) throw new Error("NO_KEY");
+  const result = await ai.coach(coachState(me), cfg());
+  await store.put({ id: "coach", type: "coach", result, createdAt: Date.now() });
+  return result;
 }

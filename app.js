@@ -10,6 +10,7 @@ import { ICONS } from "./icons.js";
 import { loadDemo, clearDemo, hasDemo } from "./demo.js";
 import { avatar, lotIcon, lotColor, lotVisual, setIconSet, personAvatar } from "./avatar.js";
 import { sfx } from "./sound.js";
+import * as C from "./coach.js";
 
 // ---------- petits outils ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -177,6 +178,7 @@ function vHome({ all, s, tiles, alerts, docs }) {
     h += `<div class="stats">${stat(apayer.length, "à payer", "receipt", "blue", "factures")}${stat(agenda, "cette semaine", "calendar-event", "coral", "agenda")}${hasMail ? stat(mailsNew, "nouveaux mails", "mail", "violet", "", "mails") : stat(docs.filter((d) => d.kind === "devis" && d.status === "en_attente").length, "devis en attente", "hourglass", "violet", "devis")}${stat(colis + retours, retours ? "colis et retours" : "colis attendus", "truck-delivery", "amber", "colis")}</div>`;
   }
 
+  if (hasData) h += progressCard() + tipsHTML("home", 1);
   h += `<label class="drop" id="drop" for="fileIn"><div class="big">${ic("file-upload")}</div><b>${touch ? "Ajouter des documents" : "Glisse tes documents ici"}</b><span>Factures, devis, mails, photos, dossiers, tableau Excel</span></label>
     ${touch ? `<label class="cambtn" for="camIn"><span class="ci">${ic("camera")}</span><span><b>Photographier une facture</b><small>Je la range tout de suite chez le bon artisan</small></span></label>` : ""}
     <div class="dropbtns"><label for="fileIn">${ic("photo")} ${touch ? "Photo ou fichier" : "Fichiers"}</label>${touch ? "" : `<label for="dirIn">${ic("folder")} Dossier</label>`}<button data-a="paste">${ic("clipboard-text")} Coller</button><button data-a="add">${ic("plus")} Saisir</button></div>`;
@@ -261,7 +263,7 @@ function alertHTML(a) {
 // ---------- devis (par lot) ----------
 function vDevis({ all, s, docs }) {
   const B = L.computeBudget(all, s);
-  let h = header("Devis", "par lot, avec artisans et mails");
+  let h = header("Devis", "par lot, avec artisans et mails") + tipsHTML("devis", 2);
   h += `<div class="grid2"><div class="metric"><div class="mi c-green">${ic("signature")}</div><b>${L.eur(B.signedTotal, 1)}</b><span>signés</span></div><div class="metric"><div class="mi c-amber">${ic("hourglass")}</div><b>${L.eur(B.pendingTotal, 1)}</b><span>en attente</span></div></div>`;
   const mails = store.live("mail").filter((m) => m.relevant);
   const artisans = store.live("artisan");
@@ -307,7 +309,7 @@ const empty = (icon, t, s) => `<div class="empty"><div class="ei">${ic(icon)}</d
 // ---------- factures & budget ----------
 function vFactures({ all, s, docs }) {
   const B = L.computeBudget(all, s);
-  let h = header("Factures", "et budget");
+  let h = header("Factures", "et budget") + tipsHTML("factures", 2);
   const m = (icon, color, v, label) => `<div class="metric"><div class="mi c-${color}">${ic(icon)}</div><b>${L.eur(v, 1)}</b><span>${label}</span></div>`;
   h += `<div class="grid2">${m("circle-check", "green", B.paid, "payé")}${m("clock", "amber", B.toPay + B.unknown, "à payer")}${m("percentage", "gray", B.tva, "dont TVA")}${m("cash", "teal", B.direct, "réglé en direct")}${B.retenue ? m("shield-check", "violet", B.retenue, "retenues de garantie") : ""}${B.budget ? m("wallet", B.margin < 0 ? "red" : "blue", B.budget, B.margin < 0 ? `budget · dépassé de ${L.eur(-B.margin, 1)}` : `budget · marge ${L.eur(B.margin, 1)}`) : ""}</div>`;
   if (B.retenue) h += `<div class="small muted" style="margin:8px 4px 0">Les retenues de garantie se versent aux artisans un an après la réception, si les réserves sont levées.</div>`;
@@ -363,7 +365,7 @@ function vFactures({ all, s, docs }) {
 
 // ---------- colis ----------
 function vColis({ docs }) {
-  let h = header("Colis", "livraisons et retours");
+  let h = header("Colis", "livraisons et retours") + tipsHTML("colis", 2);
   const list = docs.filter((d) => d.kind === "commande");
   const f = ui.fColis;
   const shown = list.filter((d) => f === "all" || (f === "todo" ? d.delivery !== "livre" : d.delivery === "livre"))
@@ -395,8 +397,8 @@ function vColis({ docs }) {
 
 // ---------- agenda ----------
 function vAgenda({ all, s }) {
-  const ev = L.computeAgenda(all, s);
-  let h = header("Agenda", "rendez-vous, échéances, livraisons");
+  const ev = agendaEvents(all, s);
+  let h = header("Agenda", "rendez-vous, échéances, livraisons") + tipsHTML("agenda", 2) + todoSection();
   const [y, mo] = ui.cal.split("-").map(Number);
   const first = new Date(y, mo - 1, 1);
   const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
@@ -412,7 +414,7 @@ function vAgenda({ all, s }) {
   }
   h += `<div class="cal"><div class="calh"><button data-a="calnav" data-v="-1" aria-label="Mois précédent">${ic("chevron-left")}</button><b>${first.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}</b><button data-a="calnav" data-v="1" aria-label="Mois suivant">${ic("chevron-right")}</button></div>
     <div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<div class="wd">${x}</div>`).join("")}${cells}</div></div>`;
-  const list = ui.calSel ? ev.filter((e) => e.date === ui.calSel) : ev.filter((e) => L.daysUntil(e.date) >= 0).slice(0, 40);
+  const list = (ui.calSel ? ev.filter((e) => e.date === ui.calSel) : ev.filter((e) => L.daysUntil(e.date) >= 0)).filter((e) => e.kind !== "todo").slice(0, 40);
   const late = ui.calSel ? [] : ev.filter((e) => e.kind === "pay" && L.daysUntil(e.date) < 0);
   const evRow = (e) => {
     const d = L.parseISO(e.date);
@@ -465,7 +467,7 @@ function refreshSheet() {
   if (!sh || !sh.type || !sh.el?.isConnected) return;
   const ae = document.activeElement;
   if (ae && sh.el.contains(ae) && /INPUT|SELECT|TEXTAREA/.test(ae.tagName)) return;
-  const builders = { doc: docBody, mail: mailBody, lot: lotBody, compare: compareBody, griefs: griefsBody };
+  const builders = { doc: docBody, mail: mailBody, lot: lotBody, compare: compareBody, griefs: griefsBody, point: pointBody };
   if (!builders[sh.type]) return;
   const item = sh.id ? store.get(sh.id) : null;
   if (sh.id && (!item || item.deleted)) return closeSheet();
@@ -525,7 +527,8 @@ function docBody({ id }) {
   const mailIds = [...new Set([d.mailId, ...(d.mailIds || [])].filter(Boolean))];
   const mails = mailIds.map((m) => store.get(m)).filter((m) => m && !m.deleted);
   if (mails.length) h += `<div class="section"><h2>Mails liés</h2></div><div class="list">${mails.map(mailRow).join("")}</div>`;
-  if ((d.files || []).length > 1) h += `<div class="section"><h2>Fichiers</h2></div><div class="list">${d.files.map((f) => `<div class="row" data-a="preview-file" data-id="${d.id}" data-f="${esc(f.id)}"><div class="thumb c-gray">${ic(/pdf/.test(f.mime) ? "file-type-pdf" : "photo")}</div><div class="t"><b>${esc(f.name)}</b></div>${ic("eye")}</div>`).join("")}</div>`;
+  if ((d.files || []).length > 1) h += foldSec("doc-files", (d.files.every((f) => /^image\//.test(f.mime)) ? "Pages" : "Fichiers"), d.files.length, `<div class="list">${d.files.map((f, i) => `<div class="row" data-a="preview-file" data-id="${d.id}" data-f="${esc(f.id)}"><div class="thumb c-gray">${isImg(d.thumbs?.[i]) ? `<img src="${d.thumbs[i]}" alt="">` : ic(/pdf/.test(f.mime) ? "file-type-pdf" : "photo")}</div><div class="t"><b>${/^image\//.test(f.mime) ? "Page " + (i + 1) : esc(f.name)}</b><span>${esc(f.name)}</span></div>${ic("eye")}</div>`).join("")}</div>`, d.files.length <= 4);
+  if (d.type === "doc" && (d.files || []).length && !d.mailId) h += `<label class="btn wide" for="pageIn" style="margin-top:10px">${ic("camera")} Ajouter une page à ce document</label>`;
   h += `<div class="acts" style="margin-top:18px"><button data-a="edit" data-id="${d.id}">${ic("pencil")} Modifier</button>${d.files?.length || d.text ? `<button data-a="retry" data-id="${d.id}">${ic("refresh")} Relire</button>` : ""}<button class="danger" data-a="del" data-id="${d.id}">${ic("trash")}</button></div>`;
   return h;
 }
@@ -902,6 +905,39 @@ const actions = {
   "open-mail": (el) => openMail(el.dataset.id),
   mails: () => openMails(),
   lot: (el) => openLot(el.dataset.lot),
+  "pile-rm": (el) => { ui.pile.splice(Number(el.dataset.i), 1); if (!ui.pile.length) return closeSheet(); openPile(); },
+  "pile-go": () => { const f = ui.pile; ui.pile = []; sendPhotos(f, "groups", [f]); },
+  "pile-split": () => { const f = ui.pile; ui.pile = []; sendPhotos(f, "groups", f.map((x) => [x])); },
+  "pg-mode": (el) => { ui.pg.mode = el.dataset.v; ui.sheet.el.querySelector(".sb").innerHTML = photoGroupBody(); },
+  "pg-link": (el) => { const i = Number(el.dataset.i); ui.pg.links[i] = !ui.pg.links[i]; ui.sheet.el.querySelector(".sb").innerHTML = photoGroupBody(); },
+  "pg-go": () => { const { files, mode } = ui.pg; mode === "auto" ? sendPhotos(files, "auto") : sendPhotos(files, "groups", pgGroups()); },
+  point: () => openPoint(),
+  "tip-off": (el) => { tipsOff[el.dataset.k] = Date.now(); try { localStorage.setItem(TIPS_KEY, JSON.stringify(tipsOff)); } catch { /* ignoré */ } sfx("swish"); const c = el.closest(".tip"); c.classList.add("gone"); setTimeout(() => (ui.sheet?.type === "point" ? refreshSheet() : render()), 220); },
+  "tip-go": (el) => { const g = JSON.parse(el.dataset.spec); closeSheet(); if (g.tab) { ui.tab = g.tab; render(); window.scrollTo(0, 0); } else if (g.a === "settings") openSettings(g.sec); else if (g.a === "griefs") openGriefs(); },
+  "todo-from": (el) => addTodo(JSON.parse(el.dataset.spec)),
+  "todo-all": async () => { const res = store.get("coach")?.result; for (const t of res?.todos || []) if (!store.live("todo").some((x) => L.norm(x.title) === L.norm(t.title))) await addTodo({ ...t, source: "chatgpt" }); },
+  "todo-add": () => { const t = $("#todoTitle"), d = $("#todoDate"); if (!t.value.trim()) return t.focus(); addTodo({ title: t.value, date: d.value, source: "main" }); },
+  "todo-del": async (el) => { remember("suppression", [el.dataset.id]); await store.remove(el.dataset.id); sfx("no"); toast("Retiré de la liste", "trash"); },
+  "todo-done": async (el) => { const t = store.get(el.dataset.id); remember("à faire", [t.id]); await store.put({ id: t.id, done: !t.done, doneAt: t.done ? null : Date.now() }); sfx(t.done ? "back" : "yes"); },
+  "todo-ics": () => {
+    const open = store.live("todo").filter((t) => !t.done);
+    if (!open.length) return toast("Rien à faire", "checkbox");
+    const tomorrow = L.addDays(L.today(), 1);
+    const ev = open.map((t) => ({ date: t.date && L.daysUntil(t.date) >= 0 ? t.date : tomorrow, time: t.time || "09:00", title: "À faire : " + t.title, todoId: t.id, alarm: "PT0M" }));
+    download("a-faire.ics", L.toICS(ev), "text/calendar");
+    toast(`${ev.length} rappel${ev.length > 1 ? "s" : ""} : ouvre le fichier pour les ajouter`, "device-mobile");
+  },
+  "msg-open": (el) => openMsg(JSON.parse(el.dataset.spec)),
+  "msg-copy": async () => { const m = msgVal(); try { await navigator.clipboard.writeText(m.body); toast("Message copié", "copy"); } catch { toast("Copie impossible ici", "alert-triangle"); } },
+  "msg-mail": () => { const m = msgVal(); location.href = `mailto:${encodeURIComponent(m.to)}?subject=${encodeURIComponent(m.sub)}&body=${encodeURIComponent(m.body)}`; },
+  "msg-sms": () => { const m = msgVal(); location.href = `sms:&body=${encodeURIComponent(m.body)}`; },
+  "coach-run": async (el) => {
+    if (!ai.hasEngine(engine.cfg())) { toast("Branche d'abord ChatGPT", "sparkles"); return openSetup("ai"); }
+    el.disabled = true; el.innerHTML = `${ic("loader-2", "spin")} ChatGPT fait le point…`;
+    try { await engine.runCoach(me()); sfx("done"); toast("Le point est fait", "sparkles"); }
+    catch (e) { sfx("error"); toast(e.message === "NO_KEY" ? "Branche d'abord ChatGPT" : e.message, "alert-triangle"); }
+    if (ui.sheet?.type === "point") refreshSheet(); else el.disabled = false;
+  },
   fold: (el) => {
     const f = el.closest(".fold");
     if (!f) return;
@@ -967,7 +1003,7 @@ const actions = {
   event: (el) => openEvent(el.dataset.id),
   "new-event": () => openEvent(null),
   ics: () => {
-    const ev = L.computeAgenda(store.all(), engine.settings()).filter((e) => L.daysUntil(e.date) >= 0);
+    const ev = agendaEvents(store.all(), engine.settings()).filter((e) => L.daysUntil(e.date) >= 0 && e.kind !== "todo");
     if (!ev.length) return toast("Rien à venir pour l'instant", "calendar");
     download("chantier.ics", L.toICS(ev), "text/calendar");
   },
@@ -1039,9 +1075,17 @@ window.addEventListener("tl:filed", (e) => {
   sfx(doubts ? "pop" : "yes");
   toast(doubts ? `${where} · ${doubts} question${doubts > 1 ? "s" : ""}` : `Rangée : ${where}`, doubts ? "help-circle" : "circle-check");
 });
-async function handleFiles(files, { camera = false } = {}) {
+const isPhoto = (f) => /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name);
+async function handleFiles(files, { camera = false, grouped = false } = {}) {
   files = [...files];
   if (!files.length) return;
+  if (camera && !grouped) return addToPile(files);
+  const photos = files.filter(isPhoto);
+  if (!grouped && photos.length > 1) {
+    const rest = files.filter((f) => !isPhoto(f));
+    if (rest.length) handleFiles(rest, { grouped: true });
+    return openPhotoGroup(photos);
+  }
   toast(camera ? "Je lis la photo…" : `${files.length} fichier${files.length > 1 ? "s" : ""} reçu${files.length > 1 ? "s" : ""}`, camera ? "camera" : "file-upload");
   const r = await engine.ingestFiles(files);
   for (const id of r.ids || []) watched.add(id);
@@ -1053,6 +1097,76 @@ async function handleFiles(files, { camera = false } = {}) {
 }
 $("#fileIn").addEventListener("change", (e) => { handleFiles(e.target.files); e.target.value = ""; });
 $("#camIn").addEventListener("change", (e) => { handleFiles(e.target.files, { camera: true }); e.target.value = ""; });
+$("#pageIn").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  const id = ui.sheet?.id;
+  if (!f || !id) return;
+  if (!ai.hasEngine(engine.cfg())) return toast("Branche d'abord ChatGPT", "sparkles");
+  remember("page ajoutée", [id]);
+  toast("Page ajoutée, je relis le document…", "camera");
+  try { watched.add(id); await engine.addPage(id, f); } catch (err) { toast(err.message, "alert-triangle"); }
+});
+
+// ---------- photos : pages d'un même document ----------
+ui.pile = [];
+function addToPile(files) {
+  ui.pile.push(...files);
+  sfx("pop");
+  openPile();
+}
+function pileBody() {
+  const n = ui.pile.length;
+  return `<div class="pg-intro">${n === 1 ? "Ce document a d'autres pages ?" : `${n} pages pour ce document. D'autres\u00a0?`}</div>
+    <div class="pgstrip">${ui.pile.map((f, i) => `<div class="pgph"><img src="${objUrl(f)}" alt=""><b>${i + 1}</b><button data-a="pile-rm" data-i="${i}" aria-label="Retirer">${ic("x")}</button></div>`).join("")}
+      <label class="pgph pgadd" for="camIn">${ic("camera")}<span>Page suivante</span></label></div>
+    <button class="btn primary wide big" data-a="pile-go">${ic("check")} C'est tout, range ${n > 1 ? `ce document de ${n} pages` : "ce document"}</button>
+    ${n > 1 ? `<button class="btn wide" style="margin-top:8px" data-a="pile-split">${ic("files")} Non, ce sont ${n} documents différents</button>` : ""}`;
+}
+function openPile() {
+  if (ui.sheet?.type === "pile" && ui.sheet.el?.isConnected) { ui.sheet.el.querySelector(".sb").innerHTML = pileBody(); return; }
+  openSheet("Photo d'un document", pileBody(), { type: "pile" });
+}
+const urls = new WeakMap();
+function objUrl(f) { if (!urls.has(f)) urls.set(f, URL.createObjectURL(f)); return urls.get(f); }
+async function sendPhotos(files, mode, groups) {
+  closeSheet();
+  toast(files.length > 1 ? "Je lis les photos…" : "Je lis la photo…", "camera");
+  const r = await engine.ingestPhotos(files, { mode, groups });
+  for (const id of r.ids || []) watched.add(id);
+  if (r.dup) toast(`${r.dup} déjà présente${r.dup > 1 ? "s" : ""}, ignorée${r.dup > 1 ? "s" : ""}`, "copy");
+  for (const err of r.errs.slice(0, 2)) toast(err, "alert-triangle");
+  if (r.added && !ai.hasEngine(engine.cfg())) toast("Rangé en attente : branche ChatGPT pour l'analyse", "sparkles");
+  for (const id of r.ids || []) rememberNew("photos", id);
+  if (ui.tab !== "home") { ui.tab = "home"; render(); }
+}
+// plusieurs photos choisies d'un coup : proposer de les lier
+function openPhotoGroup(files) {
+  ui.pg = { files, mode: "auto", links: files.map(() => false).slice(1) };
+  openSheet(`${files.length} photos`, photoGroupBody(), { type: "pgroup" });
+}
+function pgGroups() {
+  const { files, mode, links } = ui.pg;
+  if (mode === "one") return [files];
+  if (mode === "each") return files.map((f) => [f]);
+  const out = [[files[0]]];
+  for (let i = 1; i < files.length; i++) links[i - 1] ? out.at(-1).push(files[i]) : out.push([files[i]]);
+  return out;
+}
+function photoGroupBody() {
+  const { files, mode, links } = ui.pg;
+  const M = [["auto", "sparkles", "ChatGPT regroupe"], ["one", "file", "Un seul document"], ["each", "files", "Une photo = un doc"], ["pick", "link", "Je choisis"]];
+  const help = { auto: "ChatGPT repère les pages qui vont ensemble (une facture sur 2 photos…) et en fait un seul document.", one: `Les ${files.length} photos sont les pages d'un même document.`, each: "Chaque photo est un document à part.", pick: "Touche les maillons entre les photos pour les lier ou les séparer." }[mode];
+  const n = mode === "auto" ? null : pgGroups().length;
+  let strip = "";
+  files.forEach((f, i) => {
+    strip += `<div class="pgph"><img src="${objUrl(f)}" alt=""><b>${i + 1}</b></div>`;
+    if (i < files.length - 1 && mode === "pick") strip += `<button class="pglink ${links[i] ? "on" : ""}" data-a="pg-link" data-i="${i}" aria-label="${links[i] ? "Séparer" : "Lier"}">${ic(links[i] ? "link" : "unlink")}</button>`;
+  });
+  return `<div class="pick2 pgmodes">${M.map(([k, icon, label]) => `<button class="pk ${mode === k ? "on" : ""}" data-a="pg-mode" data-v="${k}"><span class="pki c-${mode === k ? "violet" : "gray"}">${ic(icon)}</span><span>${label}</span></button>`).join("")}</div>
+    <div class="small muted" style="margin:10px 4px">${help}</div>
+    <div class="pgstrip ${mode === "pick" ? "picking" : ""}">${strip}</div>
+    <button class="btn primary wide big" data-a="pg-go">${ic("check")} Ranger${n ? ` · ${n} document${n > 1 ? "s" : ""}` : ""}</button>`;
+}
 $("#dirIn").addEventListener("change", (e) => { handleFiles(e.target.files); e.target.value = ""; });
 $("#sheetIn").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importSheet(f); });
 $("#jsonIn").addEventListener("change", async (e) => {
@@ -1329,6 +1443,129 @@ async function artisanFollowsLot(id, lot) {
   if (!a || a.lot === lot) return;
   const elsewhere = L.currentDocs(store.all()).some((x) => x.id !== id && L.sameName(x.supplier, d.supplier) && x.lot && x.lot === a.lot);
   if (!elsewhere) { undoStack.at(-1)?.snap.push(JSON.parse(JSON.stringify(a))); await store.put({ id: a.id, lot }); }
+}
+
+// ---------- conseils ----------
+const TIPS_KEY = "tete-libre-tips";
+const tipsOff = (() => { try { return JSON.parse(localStorage.getItem(TIPS_KEY)) || {}; } catch { return {}; } })();
+const me = () => store.local().prenom || "";
+const allTips = () => C.tips(store.all(), engine.settings(), { me: me(), dismissed: tipsOff });
+function tipCard(t, { off = true } = {}) {
+  const j = (x) => esc(JSON.stringify(x));
+  const acts = [
+    t.todo ? `<button data-a="todo-from" data-spec="${j(t.todo)}">${ic("checkbox")}<span>À faire</span></button>` : "",
+    t.msg ? `<button data-a="msg-open" data-spec="${j(t.msg)}">${ic("mail")}<span>Message</span></button>` : "",
+    t.go ? `<button data-a="tip-go" data-spec="${j(t.go)}">${ic("arrow-right")}<span>Voir</span></button>` : "",
+  ].join("");
+  return `<div class="tip c-${t.color}"><div class="tip-h"><span class="tip-i">${ic(t.icon)}</span><div class="tip-t"><b>${esc(t.title)}</b><span>${esc(t.text)}</span></div>${off ? `<button class="tip-x" data-a="tip-off" data-k="${esc(t.key)}" aria-label="Vu">${ic("x")}</button>` : ""}</div>${acts ? `<div class="tip-acts">${acts}</div>` : ""}</div>`;
+}
+function tipsHTML(page, max) {
+  const list = allTips().filter((t) => t.page.includes(page)).slice(0, max);
+  return list.length ? `<div class="tips">${list.map((t) => tipCard(t)).join("")}</div>` : "";
+}
+
+// ---------- avancement ----------
+function progressCard() {
+  const P = C.progress(store.all(), engine.settings());
+  const nTodo = store.live("todo").filter((t) => !t.done).length;
+  const cur = P.current;
+  const title = cur ? (cur.key === "garanties" ? "Année de parfait achèvement" : cur.key === "reception" ? "Prochaine étape : la réception" : cur.long + " en cours") : "Chantier terminé";
+  return `<div class="card prog" data-a="point" role="button">
+    <div class="prog-h"><div class="prog-t"><span>Où on en est</span><b>${esc(title)}</b></div><div class="prog-pct"><b>${Math.round(P.overall * 100)} %</b><span>facturé</span></div></div>
+    <div class="steps7">${P.phases.map((p) => `<div class="st7 ${p.state}"><div class="st7-bar"><i style="width:${Math.round(p.pct * 100)}%"></i></div><span class="st7-i">${ic(p.icon)}</span><span class="st7-l">${esc(p.label)}</span></div>`).join("")}</div>
+    <div class="prog-f"><span>${ic("checkbox")} ${nTodo ? `${nTodo} chose${nTodo > 1 ? "s" : ""} à faire` : "Rien à faire"}</span><b>Le point du chantier ${ic("chevron-right")}</b></div></div>`;
+}
+function openPoint() { openSheet("Le point du chantier", pointBody(), { type: "point" }); }
+function pointBody() {
+  const P = C.progress(store.all(), engine.settings());
+  const tips = allTips();
+  const co = store.get("coach");
+  const res = co && !co.deleted ? co.result : null;
+  const j = (x) => esc(JSON.stringify(x));
+  let h = `<div class="pt-head"><div class="pt-ring" style="--p:${Math.round(P.overall * 100)}"><b>${Math.round(P.overall * 100)} %</b><span>facturé</span></div><div><b>${esc(P.current ? P.current.long : "Chantier terminé")}</b><span class="muted small">Calculé avec les devis signés et les factures de chaque lot.</span></div></div>`;
+  h += foldSec("pt-phases2", "Les étapes", "", `<div class="list">${P.phases.map((p) => `<div class="ph ${p.state}" ${p.state === "open" ? 'title="Pas tout facturé"' : ""}><span class="ph-i">${p.state === "done" ? ic("check") : ic(p.icon)}</span><div class="t"><b>${esc(p.long)}</b><span>${p.lots.length ? p.lots.filter((l) => l.weight).map((l) => `${l.lot} ${Math.round(l.pct * 100)} %`).join(" · ") || "pas encore commencé" : p.key === "reception" ? (P.recep ? L.longDate(P.recep) : "date à fixer") : P.recepDone ? `jusqu'au ${L.shortDate(L.addYears(P.recep, 1))}` : "après la réception"}</span><div class="ph-bar"><i style="width:${Math.round(p.pct * 100)}%"></i></div></div><b class="ph-p">${Math.round(p.pct * 100)} %</b></div>`).join("")}</div><div class="small muted" style="margin:8px 4px 0">Le pourcentage suit ce qui est facturé par rapport aux devis signés. Une étape passée qui n'est pas à 100 % a encore des factures à venir ou à retrouver.</div>`, true);
+  h += foldSec("pt-tips", "À garder en tête", tips.length, tips.length ? `<div class="tips">${tips.map((t) => tipCard(t)).join("")}</div>` : `<div class="muted small" style="margin:0 4px">Rien de particulier pour l'instant.</div>`, true);
+  // ChatGPT
+  let ai2 = "";
+  if (res) {
+    ai2 += `<div class="summary" style="color:var(--ink)">${ic("sparkles")}<span>${esc(res.summary)}</span></div>`;
+    if (res.keep_in_mind?.length) ai2 += `<div class="howto">${res.keep_in_mind.map((x, i) => `<div><b class="n">${i + 1}</b><span>${esc(x)}</span></div>`).join("")}</div>`;
+    if (res.advice?.length) ai2 += `<div class="tips" style="margin-top:12px">${res.advice.map((a) => `<div class="tip c-violet"><div class="tip-h"><span class="tip-i">${ic("bulb")}</span><div class="tip-t"><b>${esc(a.title)}</b><span>${esc(a.text)}</span></div></div></div>`).join("")}</div>`;
+    if (res.todos?.length) {
+      const have = new Set(store.live("todo").map((t) => L.norm(t.title)));
+      ai2 += `<div class="lothead"><span>Proposé pour ta liste</span><button class="pill c-violet" data-a="todo-all">${ic("plus")} Tout ajouter</button></div><div class="list">${res.todos.map((t) => `<div class="row"><span class="thumb c-violet" style="width:36px;height:36px;font-size:18px;border-radius:11px">${ic("checkbox")}</span><div class="t"><b style="white-space:normal">${esc(t.title)}</b><span>${t.date ? esc(L.longDate(t.date)) + (t.time ? " · " + esc(t.time) : "") : "sans date"}</span></div>${have.has(L.norm(t.title)) ? `<span class="pill c-green">Ajouté</span>` : `<button class="pill c-violet" data-a="todo-from" data-spec="${j({ title: t.title, date: t.date, time: t.time, source: "chatgpt" })}">${ic("plus")}</button>`}</div>`).join("")}</div>`;
+    }
+    if (res.messages?.length) ai2 += `<div class="lothead"><span>Messages proposés</span></div><div class="list">${res.messages.map((m) => `<div class="row" data-a="msg-open" data-spec="${j({ to: m.to, subject: m.subject, body: m.body })}"><span class="thumb c-blue" style="width:36px;height:36px;font-size:18px;border-radius:11px">${ic("mail")}</span><div class="t"><b>${esc(m.to)}</b><span>${esc(m.subject)}</span></div>${ic("chevron-right")}</div>`).join("")}</div>`;
+    ai2 += `<div class="small muted" style="margin:10px 4px">Point fait ${esc(L.relDays(L.iso(new Date(co.createdAt))))}. Conseils indicatifs, pas un avis juridique.</div>`;
+  } else ai2 += `<div class="small muted" style="margin:0 4px 10px">ChatGPT lit l'état du chantier (lots, paiements, agenda, notes, soucis) et te propose un résumé, des conseils, une liste à faire et des messages prêts.</div>`;
+  ai2 += `<button class="btn primary wide" data-a="coach-run">${ic("sparkles")} ${res ? "Refaire le point" : "Faire le point avec ChatGPT"}</button>`;
+  h += foldSec("pt-ai", "Avec ChatGPT", "", ai2, true);
+  // messages prêts
+  const msgs = msgList(tips);
+  if (msgs.length) h += foldSec("pt-msgs", "Messages prêts", msgs.length, `<div class="list">${msgs.map((m) => `<div class="row" data-a="msg-open" data-spec="${j(m.spec)}"><span class="thumb c-blue" style="width:36px;height:36px;font-size:18px;border-radius:11px">${ic(m.icon)}</span><div class="t"><b>${esc(m.label)}</b><span>${esc(m.to || "")}</span></div>${ic("chevron-right")}</div>`).join("")}</div>`, false);
+  h += `<button class="btn wide" style="margin-top:12px" data-a="tab" data-tab="agenda">${ic("checkbox")} Ma liste à faire</button>`;
+  return h;
+}
+const MSG_LABEL = { facture: "Demander une facture", depassement: "Expliquer un dépassement", date: "Demander une date d'intervention", decennale: "Demander l'attestation décennale", colis: "Relancer un colis", reserve: "Signaler un défaut (parfait achèvement)", compteRendu: "Demander le compte rendu de chantier" };
+const MSG_ICON = { facture: "receipt", depassement: "trending-up", date: "calendar-question", decennale: "shield-check", colis: "truck-delivery", reserve: "tool", compteRendu: "notes" };
+function msgList(tips) {
+  const s = engine.settings();
+  const seen = new Set(), out = [];
+  const push = (spec) => { const k = spec.key + ":" + (spec.to || ""); if (seen.has(k)) return; seen.add(k); out.push({ spec, label: MSG_LABEL[spec.key], icon: MSG_ICON[spec.key] || "mail", to: spec.to }); };
+  for (const t of tips) if (t.msg) push(t.msg);
+  if (s.moeName) push({ key: "compteRendu", to: s.moeName });
+  return out;
+}
+// ---------- messages ----------
+function openMsg(spec) {
+  let m = spec.body != null ? { subject: spec.subject || "", body: spec.body } : null;
+  if (!m) {
+    const d = spec.id ? store.get(spec.id) || {} : {};
+    const f = C.MSG[spec.key];
+    m = f ? f(d, me(), spec.x || {}) : { subject: "", body: "" };
+  }
+  const email = spec.email || (spec.to ? C.emailOf(spec.to, store.all()) : "");
+  const body = `${spec.to ? `<div class="msg-to">${avatar(spec.to, "", 40)}<div><b>${esc(spec.to)}</b><span class="muted small">${email ? esc(email) : "adresse inconnue : tu pourras la choisir dans Mail"}</span></div></div>` : ""}
+    ${FIELD("Adresse", `<input id="msgTo" type="email" value="${esc(email)}" placeholder="adresse@exemple.fr">`)}
+    ${FIELD("Objet", `<input id="msgSub" value="${esc(m.subject)}">`)}
+    ${FIELD("Message", `<textarea id="msgBody" style="min-height:220px">${esc(m.body)}</textarea>`, "Tu peux le modifier avant de l'envoyer.")}
+    <div class="acts"><button data-a="msg-copy">${ic("copy")} Copier</button><button class="primary" data-a="msg-mail">${ic("mail")} Mail</button><button data-a="msg-sms">${ic("message-circle")} SMS</button></div>`;
+  openSheet(spec.to ? `Message pour ${spec.to}` : "Message", body, { type: "msg" });
+}
+const msgVal = () => ({ to: $("#msgTo")?.value.trim() || "", sub: $("#msgSub")?.value || "", body: $("#msgBody")?.value || "" });
+
+// ---------- à faire ----------
+function todoSection() {
+  const todos = store.live("todo");
+  const open = todos.filter((t) => !t.done).sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+  const done = todos.filter((t) => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 15);
+  const row = (t) => {
+    const n = t.date ? L.daysUntil(t.date) : null;
+    return `<div class="row todo ${t.done ? "done" : ""}"><button class="check ${t.done ? "on" : ""}" data-a="todo-done" data-id="${t.id}" aria-label="${t.done ? "Remettre à faire" : "C'est fait"}">${ic("check")}</button><div class="t"><b style="white-space:normal">${esc(t.title)}</b><span ${n != null && n < 0 && !t.done ? 'style="color:var(--red)"' : ""}>${t.date ? esc(L.longDate(t.date)) + (t.time ? " · " + esc(t.time) : "") + (t.done ? "" : " · " + esc(L.relDays(t.date))) : "sans date"}</span></div><button class="icon-btn" data-a="todo-del" data-id="${t.id}" aria-label="Supprimer">${ic("trash")}</button></div>`;
+  };
+  let body = open.length ? `<div class="list">${open.map(row).join("")}</div>` : `<div class="muted small" style="margin:0 4px 8px">Rien à faire. Les conseils et ChatGPT peuvent remplir cette liste.</div>`;
+  body += `<div class="todo-add"><input id="todoTitle" placeholder="Ajouter une chose à faire…" autocomplete="off"><div class="todo-add2"><label>${ic("calendar")}<input id="todoDate" type="date" aria-label="Date (facultative)"></label><button class="primary" data-a="todo-add">${ic("plus")} Ajouter</button></div></div>`;
+  if (open.length) body += `<button class="btn wide" style="margin-top:10px" data-a="todo-ics">${ic("device-mobile")} Rappels sur mon téléphone</button><div class="small muted" style="margin:6px 4px 0">Ajoute chaque chose au calendrier du téléphone, avec une alerte le jour même (9 h si pas d'heure).</div>`;
+  if (done.length) body += foldSec("todo-done", "Déjà fait", done.length, `<div class="list">${done.map(row).join("")}</div>`, false);
+  return foldSec("agenda-todo", "À faire", open.length, body, true);
+}
+async function addTodo(spec) {
+  const title = (spec.title || "").trim();
+  if (!title) return;
+  const dup = store.live("todo").find((t) => !t.done && L.norm(t.title) === L.norm(title));
+  if (dup) return toast("Déjà dans ta liste", "checkbox");
+  const id = store.uid("t");
+  await store.put({ id, type: "todo", title, date: L.validDate(spec.date) || null, time: /^\d{2}:\d{2}$/.test(spec.time || "") ? spec.time : null, source: spec.source || "conseil", done: false, author: me(), createdAt: Date.now() });
+  rememberNew("à faire", id);
+  sfx("pop");
+  toast("Ajouté à ta liste", "checkbox");
+}
+// tout ce qui va dans l'agenda : échéances, dates clés après la réception, choses à faire datées
+function agendaEvents(all, s) {
+  const ev = L.computeAgenda(all, s);
+  for (const k of C.keyDates(s, all)) ev.push({ date: k.date, title: k.title, sub: k.sub, kind: "key", color: "violet", icon: k.icon });
+  for (const t of all) if (t.type === "todo" && !t.deleted && !t.done && t.date) ev.push({ date: t.date, time: t.time, title: t.title, kind: "todo", color: "violet", icon: "checkbox", todoId: t.id, alarm: "PT0M" });
+  return ev.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
 }
 
 // ---------- journal : photos et notes ----------

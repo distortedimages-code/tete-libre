@@ -377,3 +377,40 @@ export async function analyseConversation(imageParts, note, ctx, cfg) {
     content: [...imageParts, { type: "input_text", text: note ? "Précision : " + note : "Analyse cette conversation." }],
   });
 }
+
+// ---------- le point du chantier ----------
+const COACH_SCHEMA = {
+  type: "object", additionalProperties: false,
+  properties: {
+    summary: { type: "string" },
+    phase: { type: "string" },
+    keep_in_mind: { type: "array", items: { type: "string" } },
+    advice: {
+      type: "array",
+      items: { type: "object", additionalProperties: false, properties: { title: { type: "string" }, text: { type: "string" } }, required: ["title", "text"] },
+    },
+    todos: {
+      type: "array",
+      items: { type: "object", additionalProperties: false, properties: { title: { type: "string" }, date: DATE, time: S("string") }, required: ["title", "date", "time"] },
+    },
+    messages: {
+      type: "array",
+      items: { type: "object", additionalProperties: false, properties: { to: { type: "string" }, subject: { type: "string" }, body: { type: "string" } }, required: ["to", "subject", "body"] },
+    },
+  },
+  required: ["summary", "phase", "keep_in_mind", "advice", "todos", "messages"],
+};
+const COACH_RULES = `Tu accompagnes une particulière qui fait construire sa maison en France avec un maître d'œuvre. Elle veut avoir la tête libre. À partir de l'état du chantier ci-dessous, fais le point avec elle, en la tutoyant, avec des phrases courtes et simples.
+- summary : où en est le chantier, en 2 phrases (ce qui est fait, ce qui se passe maintenant).
+- phase : l'étape en cours en 2 à 4 mots.
+- keep_in_mind : 3 à 5 choses à garder en tête dans les semaines qui viennent, tirées des données (paiements, dates, retours, réception, garanties, factures manquantes).
+- advice : 2 à 4 conseils concrets (titre de 3 à 6 mots + 1 ou 2 phrases), adaptés à l'étape en cours : ce qu'on vérifie à ce stade du chantier, les pièges classiques, les papiers à réclamer.
+- todos : 3 à 8 actions précises, chacune avec une date réaliste (AAAA-MM-JJ, à partir d'aujourd'hui) et time HH:MM ou null. Pas de doublon avec la liste « À faire » existante.
+- messages : 0 à 3 messages prêts à envoyer (to = nom de l'artisan, de l'entreprise ou du maître d'œuvre), polis et courts, signés du prénom fourni, uniquement s'ils sont vraiment utiles maintenant.
+N'invente aucun chiffre ni aucune date absente des données. Pour tout ce qui touche au droit (réception, garanties, retenue, déclarations), reste prudent et précise que c'est à vérifier : ce n'est pas un avis juridique.`;
+export async function coach(stateText, cfg) {
+  return structured({
+    cfg, model: cfg.model || DEFAULT_MODEL, name: "point_chantier", schema: COACH_SCHEMA, instructions: COACH_RULES,
+    content: [{ type: "input_text", text: stateText }],
+  });
+}
