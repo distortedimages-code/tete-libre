@@ -36,6 +36,25 @@ function whoAv(d, size = 44) {
   return thumbHTML(d);
 }
 // bouton de choix coloré selon l'état (plein quand il est actif)
+// ---------- plier / déplier ----------
+const FOLDS_KEY = "tete-libre-folds";
+const folds = (() => { try { return JSON.parse(localStorage.getItem(FOLDS_KEY)) || {}; } catch { return {}; } })();
+const isOpen = (k, def) => (k && k in folds ? folds[k] : def);
+function saveFold(k, o) { if (!k) return; folds[k] = o; try { localStorage.setItem(FOLDS_KEY, JSON.stringify(folds)); } catch { /* ignoré */ } }
+const chev = () => `<span class="chev">${ic("chevron-down")}</span>`;
+// Section pliable : titre (+ compteur) toujours visible, contenu replié au toucher
+function foldSec(k, title, count, body, def = true, extra = "") {
+  const o = isOpen(k, def);
+  return `<div class="fold ${o ? "open" : ""}" ${k ? `data-fk="${esc(k)}"` : ""}><div class="section fh" data-a="fold" role="button" tabindex="0" aria-expanded="${o}"><h2>${title}</h2>${count != null && count !== "" ? `<span class="count">${count}</span>` : ""}${extra}${chev()}</div><div class="fb">${body}</div></div>`;
+}
+function syncFoldAll(from) {
+  const scope = from?.closest?.(".sb") || $("#view");
+  for (const b of scope.querySelectorAll("[data-a=fold-all]")) {
+    const items = [...scope.querySelectorAll(b.dataset.scope)].filter((x) => x.classList.contains("fold"));
+    const allOpen = items.length && items.every((x) => x.classList.contains("open"));
+    b.innerHTML = `${ic(allOpen ? "chevrons-up" : "chevrons-down")}<span>${allOpen ? "Tout fermer" : "Tout ouvrir"}</span>`;
+  }
+}
 function ch(st, icon, label, attrs, on = false) {
   return `<button class="ch st-${st} ${on ? "on" : ""}" ${attrs}>${ic(on ? "check" : icon)}<span>${esc(label)}</span></button>`;
 }
@@ -159,6 +178,7 @@ function vHome({ all, s, tiles, alerts, docs }) {
   }
 
   h += `<label class="drop" id="drop" for="fileIn"><div class="big">${ic("file-upload")}</div><b>${touch ? "Ajouter des documents" : "Glisse tes documents ici"}</b><span>Factures, devis, mails, photos, dossiers, tableau Excel</span></label>
+    ${touch ? `<label class="cambtn" for="camIn"><span class="ci">${ic("camera")}</span><span><b>Photographier une facture</b><small>Je la range tout de suite chez le bon artisan</small></span></label>` : ""}
     <div class="dropbtns"><label for="fileIn">${ic("photo")} ${touch ? "Photo ou fichier" : "Fichiers"}</label>${touch ? "" : `<label for="dirIn">${ic("folder")} Dossier</label>`}<button data-a="paste">${ic("clipboard-text")} Coller</button><button data-a="add">${ic("plus")} Saisir</button></div>`;
 
   if (!ai.hasEngine(engine.cfg())) h += keyCard();
@@ -171,25 +191,25 @@ function vHome({ all, s, tiles, alerts, docs }) {
   }
 
   if (proc.length) {
-    h += `<div class="section"><h2>En cours</h2><span class="count">${proc.length}</span></div><div class="proc">` + proc.map((x) => {
+    h += foldSec("home-proc", "En cours", proc.length, `<div class="proc">` + proc.map((x) => {
       const waiting = x.analysis === "waiting";
       return `<div class="p" data-a="${x.type === "mail" ? "open-mail" : "open"}" data-id="${x.id}">${thumbHTML(x)}<div style="min-width:0"><span><b>${esc(x.title || x.subject || "Document")}</b></span><span class="muted">${waiting ? "en attente de ChatGPT" : "lecture…"}</span></div>${waiting ? "" : ic("loader-2", "spin")}</div>`;
-    }).join("") + `</div>`;
+    }).join("") + `</div>`, proc.length <= 4);
   }
 
   if (tiles.length) h += `<div class="section"><h2>À trancher</h2><span class="count">${tiles.length}</span></div>` + deckHTML(tiles);
   else if (hasData) h += `<div class="section"><h2>À trancher</h2></div><div class="card done-card ${ui.celebrate ? "party" : ""}"><div class="big c-green">${ic("circle-check")}</div><b>Tout est tranché</b><span>${esc(FUN_DONE[(new Date().getDate()) % FUN_DONE.length])}</span>${ui.celebrate ? confetti() : ""}</div>`;
-  if (alerts.length) h += `<div class="section"><h2>Alertes</h2></div>` + alerts.map(alertHTML).join("");
+  if (alerts.length) h += foldSec("home-alerts", "Alertes", alerts.length, alerts.map(alertHTML).join(""), true);
 
   const recent = [...docs.filter((d) => d.analysis === "done" || d.analysis === "manual"), ...store.live("mail").filter((m) => m.relevant)]
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 12);
   if (recent.length) {
-    h += `<div class="section"><h2>Derniers ajouts</h2></div><div class="recent">` + recent.map((x) => {
+    h += foldSec("home-recent", "Derniers ajouts", "", `<div class="recent">` + recent.map((x) => {
       const isMail = x.type === "mail";
       const k = isMail ? { color: "gray", icon: "mail" } : kindOf(x);
       const im = !isMail && isImg(x.thumb) ? `<img src="${x.thumb}" alt="">` : (isMail ? x.artisan || x.fromName : x.supplier) ? avatar(isMail ? x.artisan || x.fromName : x.supplier, x.lot, 56) : ic(k.icon);
       return `<div class="rc" data-a="${isMail ? "open-mail" : "open"}" data-id="${x.id}"><div class="im c-${k.color}">${im}</div><div class="l"><b>${esc(isMail ? x.artisan || x.fromName : nameOf(x))}</b><span class="muted">${isMail ? esc(x.summary || x.subject) : L.ttcOf(x) ? L.eur(L.ttcOf(x)) : esc(kindOf(x).label)}</span></div></div>`;
-    }).join("") + `</div>`;
+    }).join("") + `</div>`, true);
   }
   return h;
 }
@@ -247,6 +267,7 @@ function vDevis({ all, s, docs }) {
   const artisans = store.live("artisan");
   const lots = [...s.lots, ""];
   let any = false;
+  h += `<div class="section"><h2>Par lot</h2><button class="pill c-gray foldall" data-a="fold-all" data-scope=".lotcard">${ic("chevrons-down")}<span>Tout ouvrir</span></button></div>`;
   for (const lot of lots) {
     const dv = docs.filter((d) => d.kind === "devis" && (d.lot || "") === lot);
     const ml = mails.filter((m) => (m.lot || "") === lot);
@@ -260,8 +281,12 @@ function vDevis({ all, s, docs }) {
     const signedSum = dv.filter((d) => d.status === "signe").reduce((t, d) => t + L.ttcOf(d), 0);
     const paidPct = lb && Math.max(lb.devis, lb.spent) ? Math.min(100, Math.round((lb.paid / Math.max(lb.devis, lb.spent)) * 100)) : 0;
     const col = lotColor(lot || "Divers");
-    h += `<div class="lotcard"><div class="lothd" data-a="lot" data-lot="${esc(lot)}"><span class="li c-${col}">${lotVisual(lot)}</span><div class="lt"><b>${esc(lot || "Sans lot")}</b><span>${signedSum ? L.eur(signedSum, 1) + " signés" : "pas de devis signé"}${ml.length ? ` · ${ml.length} mail${ml.length > 1 ? "s" : ""}${unseen ? ` (${unseen} nouv.)` : ""}` : ""}</span></div><span class="faces">${people.map((n) => avatar(n, lot, 30, false)).join("")}</span>${ic("chevron-right")}</div>`;
+    const fk = "devis-lot:" + (lot || "-");
+    const pending = dv.filter((d) => d.status === "en_attente").length;
+    const op = isOpen(fk, false);
+    h += `<div class="lotcard fold ${op ? "open" : ""}" data-fk="${esc(fk)}"><div class="lothd fh" data-a="fold" role="button" tabindex="0" aria-expanded="${op}"><span class="li c-${col}">${lotVisual(lot)}</span><div class="lt"><b>${esc(lot || "Sans lot")}</b><span>${signedSum ? L.eur(signedSum, 1) + " signés" : "pas de devis signé"}${dv.length ? ` · ${dv.length} devis` : ""}${pending ? ` · ${pending} en attente` : ""}${unseen ? ` · ${unseen} mail${unseen > 1 ? "s" : ""} nouv.` : ""}</span></div><span class="faces">${people.map((n) => avatar(n, lot, 30, false)).join("")}</span>${chev()}</div>`;
     if (lb && (lb.devis || lb.spent)) h += `<div class="lotbar bar"><div class="bl"><span class="muted">Payé ${L.eur(lb.paid, 1)}</span><span class="muted">${paidPct} %</span></div><div class="track"><div class="fill" style="width:${paidPct}%;background:var(--green)"></div></div></div>`;
+    h += `<div class="fb">`;
     for (const d of dv) {
       const pr = B.devisProgress[d.id] || { ratio: 0, over: 0 };
       const vs = d.groupId ? L.versionsOf(d, all).length : 1;
@@ -269,7 +294,8 @@ function vDevis({ all, s, docs }) {
       h += `<div class="dv" data-a="open" data-id="${d.id}"><div class="h">${whoAv(d, 40)}<div class="t"><b>${esc(nameOf(d))}</b><span>${esc(d.title)}${vs > 1 ? ` · ${vs} versions` : ""}</span></div><div class="r" style="text-align:right"><div class="amount">${d.ttc != null || d.ht != null ? L.eur(L.ttcOf(d), 1) : "—"}</div>${statusPill(d)}</div></div>
         ${d.status === "signe" && L.ttcOf(d) ? `<div class="bar prog"><div class="bl"><span class="muted">Facturé ${L.eur(pr.invoiced, 1)}</span><span style="color:var(--${pr.over > 1 ? "red" : "muted"});font-weight:${pr.over > 1 ? 700 : 400}">${pr.over > 1 ? signed(pr.over) : pct + " %"}</span></div><div class="track"><div class="fill" style="width:${pct}%;background:var(--${pr.over > 1 ? "red" : "violet"})"></div></div></div>` : ""}</div>`;
     }
-    h += `</div>`;
+    const nNotes = store.live("note").filter((n) => (n.lot || "") === lot).length;
+    h += `<button class="lotmore" data-a="lot" data-lot="${esc(lot)}">${ic("layout-list")}<span>Tout le lot${[other.length ? `${other.length} facture${other.length > 1 ? "s" : ""}` : "", ml.length ? `${ml.length} mail${ml.length > 1 ? "s" : ""}` : "", nNotes ? `${nNotes} photo${nNotes > 1 ? "s" : ""}` : ""].filter(Boolean).map((x) => " · " + x).join("")}</span>${ic("chevron-right")}</button></div></div>`;
   }
   if (!any) h += empty("file-text", "Pas encore de devis", "Dépose un devis sur l'accueil, il apparaîtra ici dans son lot.");
   h += `<div class="addrow"><button class="btn" data-a="new" data-kind="devis">${ic("plus")} Devis à la main</button></div>`;
@@ -291,7 +317,27 @@ function vFactures({ all, s, docs }) {
     .sort((a, b) => (f === "todo" ? (a.dueDate || "9999").localeCompare(b.dueDate || "9999") : (b.date || "").localeCompare(a.date || "")));
   const nTodo = list.filter((d) => !L.isPaid(d)).length;
   h += `<div class="section"><h2>Dépenses</h2></div><div class="seg">${[["todo", `À payer · ${nTodo}`], ["paid", "Payées"], ["all", "Tout"]].map(([k, l]) => `<button class="${f === k ? "on" : ""}" data-a="ffact" data-v="${k}">${l}</button>`).join("")}</div>`;
-  if (shown.length) {
+  const factRow = (d) => {
+      const due = d.dueDate && !L.isPaid(d) ? `${L.daysUntil(d.dueDate) < 0 ? "en retard · " : ""}avant le ${L.shortDate(d.dueDate)}` : d.paidDate && L.isPaid(d) ? `payée le ${L.shortDate(d.paidDate)}` : L.shortDate(d.date);
+      const chk = d.status === "reglee_direct" ? "check direct" : L.isPaid(d) ? "check on" : "check";
+      const next = L.isPaid(d) ? { status: "a_payer" } : { status: "payee", paidDate: L.today() };
+      return `<div class="row"><button class="${chk}" ${P(d.id, next)} aria-label="${L.isPaid(d) ? "Marquer à payer" : "Marquer payée"}">${ic("check")}</button><span data-a="open" data-id="${d.id}">${whoAv(d, 36)}</span><div class="t" data-a="open" data-id="${d.id}"><b>${esc(nameOf(d))}</b><span>${esc([f === "todo" ? d.lot : d.title || d.lot, due].filter(Boolean).join(" · "))}</span></div><div class="r" data-a="open" data-id="${d.id}"><div class="amount">${L.eur(L.isPaid(d) ? L.ttcOf(d) : L.netOf(d))}</div>${statusPill(d)}</div></div>`;
+  };
+  if (shown.length && f !== "todo") {
+    const groups = new Map();
+    for (const d of shown) { const k = d.lot || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d); }
+    const order = [...engine.settings().lots, ""];
+    const keys = [...groups.keys()].sort((a, b) => (order.indexOf(a) < 0 ? 999 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 999 : order.indexOf(b)));
+    h += `<div class="foldbar"><button class="pill c-gray foldall" data-a="fold-all" data-scope=".grp">${ic("chevrons-down")}<span>Tout ouvrir</span></button></div>`;
+    for (const k of keys) {
+      const g = groups.get(k);
+      const fk = `fact-${f}:${k || "-"}`;
+      const op = isOpen(fk, false);
+      const tot = g.reduce((t, d) => t + L.ttcOf(d), 0);
+      const todo = g.filter((d) => !L.isPaid(d)).length;
+      h += `<div class="grp fold ${op ? "open" : ""}" data-fk="${esc(fk)}"><div class="grph fh" data-a="fold" role="button" tabindex="0" aria-expanded="${op}"><span class="li c-${lotColor(k || "Divers")}">${lotVisual(k)}</span><div class="lt"><b>${esc(k || "Sans lot")}</b><span>${g.length} ${g.length > 1 ? "dépenses" : "dépense"}${todo ? ` · ${todo} à payer` : ""}</span></div><b class="gamt">${L.eur(tot, 1)}</b>${chev()}</div><div class="fb"><div class="list">${g.map(factRow).join("")}</div></div></div>`;
+    }
+  } else if (shown.length) {
     h += `<div class="list">` + shown.map((d) => {
       const due = d.dueDate && !L.isPaid(d) ? `${L.daysUntil(d.dueDate) < 0 ? "en retard · " : ""}avant le ${L.shortDate(d.dueDate)}` : d.paidDate && L.isPaid(d) ? `payée le ${L.shortDate(d.paidDate)}` : L.shortDate(d.date);
       const chk = d.status === "reglee_direct" ? "check direct" : L.isPaid(d) ? "check on" : "check";
@@ -303,14 +349,14 @@ function vFactures({ all, s, docs }) {
   const payers = Object.entries(B.byPayer).sort((a, b) => b[1] - a[1]);
   if (payers.length > 1 || (payers.length === 1 && payers[0][0] !== "Non précisé")) {
     const pm = Math.max(...payers.map((x) => x[1]), 1);
-    h += `<div class="section"><h2>Qui a payé</h2></div><div class="card"><div class="bars">` + payers.map(([who, v]) => `<div class="bar"><div class="bl"><span>${esc(who)}</span><span class="muted">${L.eur(v, 1)}</span></div><div class="track"><div class="fill" style="width:${(v / pm) * 100}%;background:var(--teal)"></div></div></div>`).join("") + `</div></div>`;
+    h += foldSec("fact-payers", "Qui a payé", payers.length, `<div class="card"><div class="bars">` + payers.map(([who, v]) => `<div class="bar"><div class="bl"><span>${esc(who)}</span><span class="muted">${L.eur(v, 1)}</span></div><div class="track"><div class="fill" style="width:${(v / pm) * 100}%;background:var(--teal)"></div></div></div>`).join("") + `</div></div>`);
   }
   if (B.funding) h += `<div class="small muted" style="margin:8px 4px 0">Financement : ${(engine.settings().funding || []).map((x) => `${esc(x.name)} ${L.eur(x.amount, 1)}`).join(" · ")}</div>`;
   if (B.lots.length) {
     const max = Math.max(...B.lots.map((l) => Math.max(l.devis, l.spent)), 1);
-    h += `<div class="section"><h2>Par lot</h2></div><div class="card"><div class="legend-mini"><span><i style="background:var(--violet);opacity:.35"></i>Devis signé</span><span><i style="background:var(--blue)"></i>Dépensé</span><span><i style="background:var(--green)"></i>Payé</span></div><div class="bars">` +
+    h += foldSec("fact-lots", "Budget par lot", B.lots.length, `<div class="card"><div class="legend-mini"><span><i style="background:var(--violet);opacity:.35"></i>Devis signé</span><span><i style="background:var(--blue)"></i>Dépensé</span><span><i style="background:var(--green)"></i>Payé</span></div><div class="bars">` +
       B.lots.map((l) => `<div class="bar" data-a="lot" data-lot="${esc(l.lot)}" style="cursor:pointer"><div class="bl"><span>${esc(l.lot)}</span><span class="muted">${L.eur(l.paid, 1)} / ${L.eur(Math.max(l.devis, l.spent), 1)}</span></div><div class="track">
-        <div class="fill" style="width:${(l.devis / max) * 100}%;background:var(--violet);opacity:.35"></div><div class="fill" style="width:${(l.spent / max) * 100}%;background:var(--blue)"></div><div class="fill" style="width:${(l.paid / max) * 100}%;background:var(--green)"></div></div></div>`).join("") + `</div></div>`;
+        <div class="fill" style="width:${(l.devis / max) * 100}%;background:var(--violet);opacity:.35"></div><div class="fill" style="width:${(l.spent / max) * 100}%;background:var(--blue)"></div><div class="fill" style="width:${(l.paid / max) * 100}%;background:var(--green)"></div></div></div>`).join("") + `</div></div>`);
   }
   return h;
 }
@@ -373,15 +419,24 @@ function vAgenda({ all, s }) {
     const act = e.eventId ? `data-a="event" data-id="${e.eventId}"` : e.docId ? `data-a="open" data-id="${e.docId}"` : "";
     return `<div class="ev" ${act}><div class="date"><b>${d.getDate()}</b><span>${d.toLocaleDateString("fr-FR", { month: "short" })}</span></div><div class="thumb c-${e.color}" style="width:38px;height:38px;font-size:19px;border-radius:12px">${ic(e.icon)}</div><div class="t"><b>${esc(e.title)}</b><span>${esc([e.time, e.sub, L.relDays(e.date)].filter(Boolean).join(" · "))}</span></div></div>`;
   };
-  if (late.length) h += `<div class="section"><h2>En retard</h2><span class="count" style="background:var(--red)">${late.length}</span></div><div class="list">${late.map(evRow).join("")}</div>`;
-  h += `<div class="section"><h2>${ui.calSel ? esc(L.longDate(ui.calSel)) : "À venir"}</h2>${ui.calSel ? `<button class="pill c-gray" data-a="calday" data-v="">Tout voir</button>` : ""}</div>`;
-  if (list.length) {
+  if (late.length) h += foldSec("agenda-late", "En retard", late.length, `<div class="list">${late.map(evRow).join("")}</div>`, true).replace('class="count"', 'class="count" style="background:var(--red)"');
+  if (!ui.calSel && list.length) {
+    const months = new Map();
+    for (const e of list) { const k = e.date.slice(0, 7); if (!months.has(k)) months.set(k, []); months.get(k).push(e); }
+    let i = 0;
+    for (const [k, es] of months) {
+      const label = L.parseISO(k + "-01").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+      h += foldSec("agenda-m:" + (i === 0 ? "first" : i === 1 ? "second" : "later"), i === 0 ? "À venir · " + label : label.charAt(0).toUpperCase() + label.slice(1), es.length, `<div class="list">${es.map(evRow).join("")}</div>`, i < 1);
+      i++;
+    }
+  } else h += `<div class="section"><h2>${ui.calSel ? esc(L.longDate(ui.calSel)) : "À venir"}</h2>${ui.calSel ? `<button class="pill c-gray" data-a="calday" data-v="">Tout voir</button>` : ""}</div>`;
+  if (ui.calSel && list.length) {
     h += `<div class="list">` + list.map((e) => {
       const d = L.parseISO(e.date);
       const act = e.eventId ? `data-a="event" data-id="${e.eventId}"` : e.docId ? `data-a="open" data-id="${e.docId}"` : "";
       return `<div class="ev" ${act}><div class="date"><b>${d.getDate()}</b><span>${d.toLocaleDateString("fr-FR", { month: "short" })}</span></div><div class="thumb c-${e.color}" style="width:38px;height:38px;font-size:19px;border-radius:12px">${ic(e.icon)}</div><div class="t"><b>${esc(e.title)}</b><span>${esc([e.time, e.sub, L.relDays(e.date)].filter(Boolean).join(" · "))}</span></div></div>`;
     }).join("") + `</div>`;
-  } else h += empty("calendar", "Rien de prévu", ui.calSel ? "Aucun évènement ce jour-là." : "Les échéances, livraisons et rendez-vous apparaîtront ici.");
+  } else if (!list.length) h += empty("calendar", "Rien de prévu", ui.calSel ? "Aucun évènement ce jour-là." : "Les échéances, livraisons et rendez-vous apparaîtront ici.");
   h += `<div class="addrow"><button class="btn" data-a="new-event">${ic("calendar-plus")} Rendez-vous</button><button class="btn" data-a="ics">${ic("download")} Vers mon calendrier</button></div>
     <div class="small muted" style="margin:10px 4px">« Vers mon calendrier » ajoute tout au calendrier du téléphone, avec un rappel la veille.</div>`;
   return h;
@@ -397,6 +452,7 @@ function openSheet(title, body, sheet = null, onMount) {
   document.body.appendChild(ov);
   document.body.style.overflow = "hidden";
   ui.sheet = sheet ? { ...sheet, el: ov } : { el: ov };
+  syncFoldAll(ov.querySelector(".sb"));
   if (onMount) onMount(ov);
 }
 function closeSheet(silent) {
@@ -415,6 +471,7 @@ function refreshSheet() {
   if (sh.id && (!item || item.deleted)) return closeSheet();
   const sb = sh.el.querySelector(".sb");
   sb.innerHTML = builders[sh.type](sh);
+  syncFoldAll(sb.firstElementChild);
 }
 
 // --- fiche document ---
@@ -565,9 +622,21 @@ function mailBody({ id }) {
 function docRow(d) {
   return `<div class="row" data-a="open" data-id="${d.id}">${whoAv(d, 40)}<div class="t"><b>${esc(nameOf(d))}</b><span>${esc([kindOf(d).label, d.title].filter(Boolean).join(" · "))}</span></div><div class="r">${L.ttcOf(d) ? `<div class="amount" style="font-size:15px">${L.eur(L.ttcOf(d))}</div>` : ""}${statusPill(d)}</div></div>`;
 }
+// Mails regroupés par artisan, chaque groupe se plie
+function mailGroups(mails, prefix) {
+  const groups = new Map();
+  for (const m of mails) { const k = m.artisan || m.fromName || "Autres"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
+  if (groups.size === 1) return `<div class="list">${mails.map(mailRow).join("")}</div>`;
+  return [...groups].map(([who, ms]) => {
+    const fk = prefix + ":" + who;
+    const nNew = ms.filter((m) => !m.seen).length;
+    const op = isOpen(fk, nNew > 0);
+    return `<div class="grp fold ${op ? "open" : ""}" data-fk="${esc(fk)}"><div class="grph fh" data-a="fold" role="button" tabindex="0" aria-expanded="${op}">${avatar(who, ms[0].lot, 38)}<div class="lt"><b>${esc(who)}</b><span>${ms.length} mail${ms.length > 1 ? "s" : ""}${nNew ? ` · ${nNew} nouveau${nNew > 1 ? "x" : ""}` : ""}${ms[0].date ? " · " + L.shortDate(ms[0].date.slice(0, 10)) : ""}</span></div>${chev()}</div><div class="fb"><div class="list">${ms.map(mailRow).join("")}</div></div></div>`;
+  }).join("");
+}
 function openMails() {
   const list = store.live("mail").filter((m) => m.relevant).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  const body = list.length ? `<div class="list">${list.slice(0, 200).map(mailRow).join("")}</div>` : empty("mail", "Aucun mail", engine.settings().gmailClientId ? "Touche « Relever » sur l'accueil." : "Connecte Gmail dans les réglages, ou glisse des mails (.eml).");
+  const body = list.length ? mailGroups(list.slice(0, 300), "mails") : empty("mail", "Aucun mail", engine.settings().gmailClientId ? "Touche « Relever » sur l'accueil." : "Connecte Gmail dans les réglages, ou glisse des mails (.eml).");
   openSheet("Mails du chantier", body);
 }
 
@@ -584,19 +653,14 @@ function lotBody({ lot }) {
   if (lb) h += `<div class="grid2"><div class="metric"><div class="mi c-violet">${ic("signature")}</div><b>${L.eur(lb.devis, 1)}</b><span>devis signés</span></div><div class="metric"><div class="mi c-green">${ic("circle-check")}</div><b>${L.eur(lb.paid, 1)}</b><span>payé sur ${L.eur(lb.spent, 1)}</span></div></div>`;
   if (artisans.length) h += `<div class="people">${artisans.map((a) => `<div class="person">${avatar(a.name, lot, 48)}<b>${esc(a.name)}</b>${a.emails?.length ? `<span>${a.emails.length} adresse${a.emails.length > 1 ? "s" : ""}</span>` : ""}</div>`).join("")}</div>`;
   const dv = docs.filter((d) => d.kind === "devis"), sp = docs.filter((d) => L.SPEND.includes(d.kind)), ot = docs.filter((d) => !L.SPEND.includes(d.kind) && d.kind !== "devis");
-  if (dv.length) h += `<div class="section"><h2>Devis</h2></div><div class="list">${dv.map(docRow).join("")}</div>`;
-  if (sp.length) h += `<div class="section"><h2>Factures et achats</h2></div><div class="list">${sp.map(docRow).join("")}</div>`;
-  if (ot.length) h += `<div class="section"><h2>Courriers</h2></div><div class="list">${ot.map(docRow).join("")}</div>`;
+  if (dv.length) h += foldSec("lot-devis", "Devis", dv.length, `<div class="list">${dv.map(docRow).join("")}</div>`, true);
+  if (sp.length) h += foldSec("lot-spend", "Factures et achats", sp.length, `<div class="list">${sp.map(docRow).join("")}</div>`, sp.length <= 6);
+  if (ot.length) h += foldSec("lot-other", "Courriers", ot.length, `<div class="list">${ot.map(docRow).join("")}</div>`, false);
   const notes = store.live("note").filter((n) => (n.lot || "") === lot).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  h += `<div class="section"><h2>Photos et notes</h2><span class="count">${notes.length}</span></div>${journalHTML(notes)}
-    <button class="btn wide" style="margin-top:10px" data-a="flow" data-kind="note" data-lot="${esc(lot)}">${ic("photo")} Ajouter une photo ou une note</button>`;
+  h += foldSec("lot-notes", "Photos et notes", notes.length, `${journalHTML(notes)}
+    <button class="btn wide" style="margin-top:10px" data-a="flow" data-kind="note" data-lot="${esc(lot)}">${ic("photo")} Ajouter une photo ou une note</button>`, true);
   if (/ma[iî]tr/i.test(lot)) h += `<button class="btn wide c-red" style="margin-top:10px" data-a="griefs">${ic("alert-triangle")} Ce qui ne va pas avec le maître d'œuvre (${store.live("grief").length})</button>`;
-  h += `<div class="section"><h2>Mails</h2><span class="count">${mails.length}</span></div>`;
-  if (mails.length) {
-    const groups = {};
-    for (const m of mails) (groups[m.artisan || m.fromName || "Autres"] = groups[m.artisan || m.fromName || "Autres"] || []).push(m);
-    for (const [who, ms] of Object.entries(groups)) h += `<div class="lothead"><span>${esc(who)}</span><span>${ms.length}</span></div><div class="list">${ms.map(mailRow).join("")}</div>`;
-  } else h += `<div class="muted small" style="margin:0 4px">Aucun mail rangé dans ce lot.</div>`;
+  h += foldSec("lot-mails", "Mails", mails.length, mails.length ? mailGroups(mails, "lotmail:" + (lot || "-")) : `<div class="muted small" style="margin:0 4px">Aucun mail rangé dans ce lot.</div>`, true);
   return h;
 }
 
@@ -757,35 +821,38 @@ async function importSheet(file) {
 function openSettings(sec) {
   const s = engine.settings(), l = store.local(), st = sync.status();
   const gmeta = store.get("gmail-meta");
+  // Blocs repliés, sauf celui demandé ou ceux qui attendent quelque chose
+  const need = { chantier: !s.budget, ai: !ai.hasEngine(engine.cfg()), sync: st.configured && !st.email };
+  const setOpen = (k) => (sec ? k === sec : !!need[k]);
   const body = `<form class="stack" id="setForm">
-    <div class="box"><h4>${ic("home")} Le chantier</h4>
+    <div class="box fold ${setOpen("chantier") ? "open" : ""}"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("home")} <span>Le chantier</span>${chev()}</h4><div class="fb">
       <div class="frow">${FIELD("Ton prénom", inp("prenom", l.prenom, "text", 'placeholder="Floriane"'))}${FIELD("Maître d'œuvre", inp("moeName", s.moeName))}</div>
       <div class="frow">${FIELD("Budget total (€)", inp("budget", s.budget, "text", 'inputmode="decimal"'))}${FIELD("Réception des travaux", inp("receptionDate", s.receptionDate, "date"))}</div>
-      ${FIELD("Financement (une source par ligne : nom ; montant)", `<textarea name="funding" style="min-height:70px" placeholder="Vente du terrain ; 190000">${esc((s.funding || []).map((x) => `${x.name} ; ${x.amount}`).join("\n"))}</textarea>`)}</div>
-    <div class="box" id="sec-ai"><h4>${ic("sparkles")} ChatGPT</h4>
+      ${FIELD("Financement (une source par ligne : nom ; montant)", `<textarea name="funding" style="min-height:70px" placeholder="Vente du terrain ; 190000">${esc((s.funding || []).map((x) => `${x.name} ; ${x.amount}`).join("\n"))}</textarea>`)}</div></div>
+    <div class="box fold ${setOpen("ai") ? "open" : ""}" id="sec-ai"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("sparkles")} <span>ChatGPT</span>${chev()}</h4><div class="fb">
       ${FIELD("Clé OpenAI", inp("openaiKey", l.openaiKey, "password", 'autocomplete="off" placeholder="sk-…"'), sync.isOn() && !l.openaiKey ? "Vide : l'app passe par la fonction « analyse » de Supabase." : "Gardée uniquement sur cet appareil.")}
-      <div class="frow">${FIELD("Pour les documents", `<select name="model">${ai.MODELS.map((m) => `<option value="${m.id}" ${m.id === (l.model || ai.DEFAULT_MODEL) ? "selected" : ""}>${m.label}</option>`).join("")}</select>`)}${FIELD("Pour trier les mails", `<select name="fastModel">${ai.MODELS.map((m) => `<option value="${m.id}" ${m.id === (l.fastModel || ai.FAST_MODEL) ? "selected" : ""}>${m.label}</option>`).join("")}</select>`)}</div></div>
-    <div class="box" id="sec-sync"><h4>${ic("cloud")} Partage entre appareils</h4>
+      <div class="frow">${FIELD("Pour les documents", `<select name="model">${ai.MODELS.map((m) => `<option value="${m.id}" ${m.id === (l.model || ai.DEFAULT_MODEL) ? "selected" : ""}>${m.label}</option>`).join("")}</select>`)}${FIELD("Pour trier les mails", `<select name="fastModel">${ai.MODELS.map((m) => `<option value="${m.id}" ${m.id === (l.fastModel || ai.FAST_MODEL) ? "selected" : ""}>${m.label}</option>`).join("")}</select>`)}</div></div></div>
+    <div class="box fold ${setOpen("sync") ? "open" : ""}" id="sec-sync"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("cloud")} <span>Partage entre appareils</span>${chev()}</h4><div class="fb">
       <div class="small muted">${st.email ? `Connecté : ${esc(st.email)} · ${st.state === "error" ? "erreur : " + esc(st.lastError) : "synchronisé"}` : st.configured ? "Pas encore connecté." : "Pour retrouver les mêmes données sur tous vos appareils."}</div>
       ${FIELD("Adresse du projet Supabase", inp("sbUrl", l.sbUrl, "url", 'placeholder="https://xxxx.supabase.co"'))}
       ${FIELD("Clé publique (anon)", inp("sbKey", l.sbKey, "password", 'autocomplete="off"'))}
       ${l.sbUrl && l.sbKey ? `<button type="button" class="btn" data-a="config-link">${ic("link")} Lien pour un autre appareil</button>` : ""}
       ${st.email ? `<div class="acts"><button type="button" data-a="sync-now">${ic("refresh")} Synchroniser</button><button type="button" data-a="logout">${ic("logout")} Déconnexion</button></div>` :
-        `<div class="frow">${FIELD("E-mail", inp("sbEmail", l.sbEmail, "email", 'autocomplete="username"'))}${FIELD("Mot de passe", `<input name="sbPass" type="password" autocomplete="current-password">`)}</div><button type="button" class="btn primary" data-a="login">${ic("lock")} Se connecter</button>`}</div>
-    <div class="box" id="sec-gmail"><h4>${ic("mail")} Gmail</h4>
+        `<div class="frow">${FIELD("E-mail", inp("sbEmail", l.sbEmail, "email", 'autocomplete="username"'))}${FIELD("Mot de passe", `<input name="sbPass" type="password" autocomplete="current-password">`)}</div><button type="button" class="btn primary" data-a="login">${ic("lock")} Se connecter</button>`}</div></div>
+    <div class="box fold ${setOpen("gmail") ? "open" : ""}" id="sec-gmail"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("mail")} <span>Gmail</span>${chev()}</h4><div class="fb">
       <div class="small muted">${gmail.connected() ? "Connecté." : gmail.everConnected() ? "Déjà autorisé : « Relever » reconnecte en un geste." : "Lecture seule : l'app ne peut ni envoyer, ni supprimer."}${gmeta?.lastSync ? ` Dernier relevé : ${new Date(gmeta.lastSync).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}.` : ""}</div>
       ${FIELD("ID client Google", inp("gmailClientId", s.gmailClientId, "text", 'autocomplete="off" placeholder="…apps.googleusercontent.com"'), "Voir le guide d'installation (5 étapes).")}
       <div class="frow">${FIELD("Adresse Gmail", inp("gmailEmail", l.gmailEmail, "email"))}${FIELD("Relever depuis le", inp("gmailSince", s.gmailSince || L.addDays(L.today(), -90), "date"))}</div>
       ${FIELD("Filtre Gmail", inp("gmailQuery", s.gmailQuery || engine.DEFAULT_GMAIL_QUERY), "Exclut déjà les promotions et réseaux sociaux.")}
-      <div class="acts"><button type="button" data-a="gmail-sync">${ic("refresh")} Relever maintenant</button>${gmail.everConnected() ? `<button type="button" data-a="gmail-off">${ic("logout")} Déconnecter</button>` : ""}</div></div>
-    <div class="box"><h4>${ic("user")} Le foyer</h4>${FIELD("Les personnes (une par ligne)", `<textarea name="members" style="min-height:70px">${esc(membersList().join("\n"))}</textarea>`)}
-      <label class="toggle"><input type="checkbox" name="sound" ${l.sound === false ? "" : "checked"}> Petits sons de l'interface</label></div>
-    <div class="box"><h4>${ic("hammer")} Lots</h4>${FIELD("Un lot par ligne", `<textarea name="lots" style="min-height:220px">${esc(s.lots.join("\n"))}</textarea>`)}</div>
+      <div class="acts"><button type="button" data-a="gmail-sync">${ic("refresh")} Relever maintenant</button>${gmail.everConnected() ? `<button type="button" data-a="gmail-off">${ic("logout")} Déconnecter</button>` : ""}</div></div></div>
+    <div class="box fold ${setOpen("foyer") ? "open" : ""}"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("user")} <span>Le foyer</span>${chev()}</h4><div class="fb">${FIELD("Les personnes (une par ligne)", `<textarea name="members" style="min-height:70px">${esc(membersList().join("\n"))}</textarea>`)}
+      <label class="toggle"><input type="checkbox" name="sound" ${l.sound === false ? "" : "checked"}> Petits sons de l'interface</label></div></div>
+    <div class="box fold ${setOpen("lots") ? "open" : ""}"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("hammer")} <span>Lots</span>${chev()}</h4><div class="fb">${FIELD("Un lot par ligne", `<textarea name="lots" style="min-height:220px">${esc(s.lots.join("\n"))}</textarea>`)}</div></div>
     <button class="btn primary" type="submit" style="padding:14px">${ic("check")} Enregistrer</button>
-    <div class="box"><h4>${ic("folder")} Données</h4>
+    <div class="box fold ${setOpen("data") ? "open" : ""}"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("folder")} <span>Données</span>${chev()}</h4><div class="fb">
       <button type="button" class="btn" data-a="setup">${ic("sparkles")} Relancer la mise en route</button>
       <div class="acts"><button type="button" data-a="pick-sheet">${ic("file-invoice")} Importer Excel</button><button type="button" data-a="export">${ic("download")} Sauvegarde</button><button type="button" data-a="import">${ic("upload")} Restaurer</button></div>
-      <div class="acts">${hasDemo() ? `<button type="button" data-a="demo-off">${ic("trash")} Retirer l'exemple</button>` : `<button type="button" data-a="demo">${ic("eye")} Charger l'exemple</button>`}<button type="button" class="danger" data-a="reset">${ic("trash")} Tout effacer ici</button></div></div>
+      <div class="acts">${hasDemo() ? `<button type="button" data-a="demo-off">${ic("trash")} Retirer l'exemple</button>` : `<button type="button" data-a="demo">${ic("eye")} Charger l'exemple</button>`}<button type="button" class="danger" data-a="reset">${ic("trash")} Tout effacer ici</button></div></div></div>
   </form>`;
   openSheet("Réglages", body, null, (ov) => {
     if (sec) setTimeout(() => $(`#sec-${sec}`, ov)?.scrollIntoView({ behavior: "smooth", block: "start" }), 200);
@@ -835,6 +902,21 @@ const actions = {
   "open-mail": (el) => openMail(el.dataset.id),
   mails: () => openMails(),
   lot: (el) => openLot(el.dataset.lot),
+  fold: (el) => {
+    const f = el.closest(".fold");
+    if (!f) return;
+    const o = f.classList.toggle("open");
+    el.setAttribute("aria-expanded", o);
+    saveFold(f.dataset.fk, o);
+    syncFoldAll(f);
+  },
+  "fold-all": (el) => {
+    const root = el.closest(".sb") || $("#view");
+    const items = [...root.querySelectorAll(el.dataset.scope)].filter((x) => x.classList.contains("fold"));
+    const open = items.some((x) => !x.classList.contains("open"));
+    for (const x of items) { x.classList.toggle("open", open); x.querySelector(".fh")?.setAttribute("aria-expanded", open); saveFold(x.dataset.fk, open); }
+    syncFoldAll(el);
+  },
   patch: async (el) => {
     const patch = JSON.parse(el.dataset.p);
     const tile = el.closest(".tile");
@@ -944,11 +1026,25 @@ document.addEventListener("change", async (e) => {
 });
 
 // ---------- dépôt de fichiers ----------
-async function handleFiles(files) {
+// documents déposés à suivre : on annonce où ils ont été rangés
+const watched = new Set();
+window.addEventListener("tl:filed", (e) => {
+  const { ph, ids } = e.detail;
+  if (!watched.has(ph)) return;
+  watched.delete(ph);
+  const d = ids.map((id) => store.get(id)).find((x) => x && !x.deleted);
+  if (!d) return toast("Lu, mais rien de chiffré trouvé", "info-circle");
+  const doubts = (d.doubts || []).filter((x) => !x.done).length;
+  const where = [d.supplier || kindOf(d).label, d.lot || "secteur à choisir", L.ttcOf(d) ? L.eur(L.ttcOf(d)) : ""].filter(Boolean).join(" · ");
+  sfx(doubts ? "pop" : "yes");
+  toast(doubts ? `${where} · ${doubts} question${doubts > 1 ? "s" : ""}` : `Rangée : ${where}`, doubts ? "help-circle" : "circle-check");
+});
+async function handleFiles(files, { camera = false } = {}) {
   files = [...files];
   if (!files.length) return;
-  toast(`${files.length} fichier${files.length > 1 ? "s" : ""} reçu${files.length > 1 ? "s" : ""}`, "file-upload");
+  toast(camera ? "Je lis la photo…" : `${files.length} fichier${files.length > 1 ? "s" : ""} reçu${files.length > 1 ? "s" : ""}`, camera ? "camera" : "file-upload");
   const r = await engine.ingestFiles(files);
+  for (const id of r.ids || []) watched.add(id);
   if (r.dup) toast(`${r.dup} déjà présent${r.dup > 1 ? "s" : ""}, ignoré${r.dup > 1 ? "s" : ""}`, "copy");
   for (const err of r.errs.slice(0, 3)) toast(err, "alert-triangle");
   if (r.added && !ai.hasEngine(engine.cfg())) toast("Rangé en attente : branche ChatGPT pour l'analyse", "sparkles");
@@ -956,6 +1052,7 @@ async function handleFiles(files) {
   if (ui.tab !== "home") { ui.tab = "home"; render(); }
 }
 $("#fileIn").addEventListener("change", (e) => { handleFiles(e.target.files); e.target.value = ""; });
+$("#camIn").addEventListener("change", (e) => { handleFiles(e.target.files, { camera: true }); e.target.value = ""; });
 $("#dirIn").addEventListener("change", (e) => { handleFiles(e.target.files); e.target.value = ""; });
 $("#sheetIn").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importSheet(f); });
 $("#jsonIn").addEventListener("change", async (e) => {
@@ -1067,9 +1164,32 @@ function deckSpec(t) {
     case "mlot": return { q: "Ce mail concerne quel secteur ?", no: ["Aucun", S({ lotAsked: true })], body: "lot" };
     case "due": return { q: "À payer avant quand ?", yes: ["Sous 30 jours", S({ dueDate: L.addDays(d.date || today, 30) })], no: ["Dès réception", S({ dueDate: today })], body: "date" };
     case "ask": return { q: d.ask.text, no: ["Ignorer", S({ ask: { ...d.ask, done: true } })], body: "date" };
+    case "doubt": return doubtSpec(d, t.doubt);
     case "error": return { q: "Lecture impossible", sub: d.error || "", yes: ["Réessayer", { a: "retry" }], no: ["Plus tard", { a: "skip" }], extra: [["violet", "pencil", "Saisir à la main", { a: "edit" }, 1]] };
   }
   return { q: "", no: ["Plus tard", { a: "skip" }] };
+}
+// Doute de ChatGPT : Oui confirme, Non corrige (2e hypothèse, sinon une question simple ou la fiche)
+const KIND_ART = { devis: "un devis", facture: "une facture", commande: "une commande", paiement: "un paiement", courrier: "un courrier" };
+function doubtSpec(d, z) {
+  const S = (p, snd) => ({ p, s: snd });
+  const all = d.doubts || [];
+  const mark = (extra = {}) => all.map((x) => (x.i === z.i ? { ...x, done: true, ...extra } : x));
+  const follow = (q) => all.map((x) => (x.i === z.i ? { i: z.i + 10, field: z.field, q, alt: null, done: false } : x));
+  const subOf = { supplier: d.supplier, lot: d.lot, kind: kindOf(d).label, amount: L.ttcOf(d) ? L.eur(L.ttcOf(d)) + " TTC" : "", date: d.date ? L.longDate(d.date) : "", paid: "", match: "" };
+  const base = { q: z.q, sub: subOf[z.field] && !z.q.includes(subOf[z.field]) ? subOf[z.field] : "", yes: ["Oui", S({ doubts: mark({ answer: "oui" }) }, "yes")] };
+  const fix = (p = {}) => ({ a: "fix", p: { doubts: mark({ answer: "non" }), ...p } });
+  const a = z.alt;
+  switch (z.field) {
+    case "supplier": return { ...base, yes: ["Oui", S({ doubts: mark({ answer: "oui" }) }, "yes")], no: ["Non", a ? S({ supplier: a, doubts: follow(`Alors c'est ${a} ?`) }) : fix()] };
+    case "lot": return { ...base, yes: ["Oui", S({ doubts: mark({ answer: "oui" }), lotManual: true }, "yes")], no: ["Non", a ? S({ lot: a, lotManual: true, doubts: follow(`Alors c'est pour ${a} ?`) }) : S({ lot: "", doubts: mark({ answer: "non" }) })] };
+    case "kind": return { ...base, no: ["Non", a ? S({ kind: a, status: "inconnu", doubts: follow(`Alors c'est ${KIND_ART[a] || a} ?`) }) : fix()] };
+    case "amount": return { ...base, no: ["Non", a != null ? S({ ttc: a, doubts: follow(`Alors c'est ${L.eur(a)} TTC ?`) }) : fix()] };
+    case "date": return { ...base, no: ["Non", a ? S({ date: a, doubts: follow(`Alors c'est daté du ${L.shortDate(a)} ?`) }) : fix()] };
+    case "paid": return { ...base, yes: ["Oui", S({ status: "payee", paidDate: d.paidDate || L.today(), doubts: mark({ answer: "oui" }) }, "cash")], no: ["Non", S({ status: "a_payer", paidDate: null, doubts: mark({ answer: "non" }) })] };
+    case "match": return { ...base, no: ["Non", S({ devisId: null, noDevisLink: true, doubts: mark({ answer: "non" }) })] };
+  }
+  return { ...base, no: ["Non", fix()] };
 }
 function deckHTML(tiles) {
   const list = [...tiles.filter((t) => !ui.deckSkip.has(tileKey(t))), ...tiles.filter((t) => ui.deckSkip.has(tileKey(t)))];
@@ -1098,7 +1218,7 @@ function deckHTML(tiles) {
   return `<div class="deck"><div class="stack">${ghosts}
     <div class="swipe top" data-id="${d.id}" data-key="${esc(tileKey(t))}" data-n="${list.length}" ${sp.yes ? `data-yes="${j(sp.yes[1])}"` : ""} data-no="${j(sp.no[1])}">
       ${sp.yes ? `<div class="stamp yes">${esc(sp.yes[0])}</div>` : ""}<div class="stamp no">${esc(sp.no[0])}</div>
-      <div class="sw-head" data-a="${d.type === "mail" ? "open-mail" : "open"}" data-id="${d.id}">${whoAv(d, 76)}</div>
+      ${t.kind === "doubt" && isImg(d.thumb) ? `<button class="sw-doc" data-a="open" data-id="${d.id}" aria-label="Voir le document"><img src="${d.thumb}" alt=""><span class="sw-doc-av">${whoAv(d, 40)}</span></button>` : `<div class="sw-head" data-a="${d.type === "mail" ? "open-mail" : "open"}" data-id="${d.id}">${whoAv(d, 76)}</div>`}
       <div class="sw-name">${esc(name)}</div><div class="sw-sub">${esc(sub)}</div>
       ${amount ? `<div class="sw-amount">${L.eur(amount)}</div>` : ""}
       ${d.type === "doc" && d.title && d.title !== name ? `<div class="sw-title">${esc(d.title)}</div>` : ""}
@@ -1114,6 +1234,7 @@ function deckHTML(tiles) {
 }
 function afterRender() {
   mountDeck();
+  syncFoldAll($("#view").firstElementChild);
   if (ui.celebrate) { ui.celebrate = false; sfx("done"); }
 }
 function mountDeck() {
@@ -1182,6 +1303,7 @@ function deckFly(dir, spec) {
 async function deckApply(id, key, spec, n) {
   if (spec.a === "skip") { ui.deckSkip.add(key); render(); return; }
   if (spec.a === "edit") { render(); openEdit(id); return; }
+  if (spec.a === "fix") { remember("correction", [id]); await store.put({ id, ...spec.p }); render(); openEdit(id); toast("Corrige ce qui ne va pas", "pencil"); return; }
   if (spec.a === "retry") { ui.deckSkip.add(key); try { await engine.reanalyse(store.get(id)); } catch (e) { toast(e.message === "NO_KEY" ? "Branche d'abord ChatGPT" : e.message, "alert-triangle"); } render(); return; }
   remember(spec.label || "choix", [id]);
   if (n <= 1) ui.celebrate = true;
@@ -1192,8 +1314,21 @@ async function deckApply(id, key, spec, n) {
     await store.put({ id: eid, type: "event", title: d.ask.event, date: spec.v, docId: id, createdAt: Date.now() });
     undoStack.at(-1).snap.push({ id: eid, __new: true });
     await store.put({ id, ask: { ...d.ask, done: true, value: spec.v } });
-  } else if (spec.p) await store.put({ id, ...spec.p });
+  } else if (spec.p) {
+    await store.put({ id, ...spec.p });
+    if (spec.p.lot) await artisanFollowsLot(id, spec.p.lot);
+  }
   if (Math.random() < 0.2 && n > 1) toast(FUN_SWIPE[Math.floor(Math.random() * FUN_SWIPE.length)], "sparkles");
+}
+
+// quand on corrige le secteur d'un document, l'artisan suit s'il n'a rien d'autre ailleurs
+async function artisanFollowsLot(id, lot) {
+  const d = store.get(id);
+  if (!d?.supplier) return;
+  const a = store.live("artisan").find((x) => L.sameName(x.name, d.supplier));
+  if (!a || a.lot === lot) return;
+  const elsewhere = L.currentDocs(store.all()).some((x) => x.id !== id && L.sameName(x.supplier, d.supplier) && x.lot && x.lot === a.lot);
+  if (!elsewhere) { undoStack.at(-1)?.snap.push(JSON.parse(JSON.stringify(a))); await store.put({ id: a.id, lot }); }
 }
 
 // ---------- journal : photos et notes ----------
@@ -1424,19 +1559,21 @@ function griefsBody() {
   let h = `<div class="card moe-c">${contract ? `<div class="rc-row">${ic("file-text")}<span>Contrat</span><b>${esc(contract.name)}</b></div>` : `<div class="small muted">Ajoute le contrat du maître d'œuvre (PDF ou photos) : ChatGPT comparera chaque souci avec ce qu'il a signé.</div>`}
     <label class="btn wide" for="contractIn" style="margin-top:10px">${ic("upload")} ${contract ? "Remplacer le contrat" : "Ajouter le contrat"}</label></div>`;
   if (res) h += `<div class="summary" style="color:var(--ink)">${ic("sparkles")}<span>${esc(res.summary)}</span></div>`;
-  h += `<div class="section"><h2>Les soucis</h2><span class="count">${gs.length}</span></div>`;
+  h += `<div class="section"><h2>Les soucis</h2><span class="count">${gs.length}</span>${gs.length > 1 ? `<button class="pill c-gray foldall" data-a="fold-all" data-scope=".grief">${ic("chevrons-down")}<span>Tout ouvrir</span></button>` : ""}</div>`;
   h += gs.length ? gs.map((g, i) => {
     const r = byRef[g.id];
     const a = r ? AS[r.assessment] : null;
-    return `<div class="grief ${g.status === "regle" ? "solved" : ""}"><div class="gh"><b class="gn">${i + 1}</b><div class="gt">${esc(g.text)}<small>${esc([g.lot, L.shortDate(g.date)].filter(Boolean).join(" · "))}</small></div></div>
-      ${r ? `<div class="ga">${pill(a[0], a[1])}${r.priority === "haute" ? pill("Priorité haute", "red") : ""}${r.clause ? `<span class="small muted">${esc(r.clause)}</span>` : ""}</div>
+    const fk = "grief:" + g.id;
+    const op = isOpen(fk, !r);
+    return `<div class="grief fold ${op ? "open" : ""} ${g.status === "regle" ? "solved" : ""}" data-fk="${esc(fk)}"><div class="gh fh" data-a="fold" role="button" tabindex="0" aria-expanded="${op}"><b class="gn">${i + 1}</b><div class="gt">${esc(g.text)}<small>${esc([g.lot, L.shortDate(g.date)].filter(Boolean).join(" · "))}</small>${r ? `<div class="ga">${pill(a[0], a[1])}${r.priority === "haute" ? pill("Priorité haute", "red") : ""}${g.status === "regle" ? pill("Réglé", "green") : ""}</div>` : ""}</div>${chev()}</div>
+      <div class="fb">${r ? `${r.clause ? `<div class="small muted" style="margin-top:8px">${esc(r.clause)}</div>` : ""}
         ${r.contract_says ? `<div class="gs">${ic("file-text")}<span>${esc(r.contract_says)}</span></div>` : ""}<div class="gs adv">${ic("sparkles")}<span>${esc(r.advice)}</span></div>${r.evidence ? `<div class="gs">${ic("photo")}<span>${esc(r.evidence)}</span></div>` : ""}` : ""}
-      <div class="choices" style="margin-top:10px">${ch("payee", "check", g.status === "regle" ? "Réglé" : "C'est réglé", P(g.id, { status: g.status === "regle" ? "ouvert" : "regle" }), g.status === "regle")}${ch("refuse", "trash", "Retirer", `data-a="del" data-id="${g.id}"`)}</div></div>`;
+      <div class="choices" style="margin-top:10px">${ch("payee", "check", g.status === "regle" ? "Réglé" : "C'est réglé", P(g.id, { status: g.status === "regle" ? "ouvert" : "regle" }), g.status === "regle")}${ch("refuse", "trash", "Retirer", `data-a="del" data-id="${g.id}"`)}</div></div></div>`;
   }).join("") : `<div class="muted small" style="margin:0 4px">Rien pour l'instant. Ajoute les points un par un.</div>`;
   h += `<button class="btn wide" style="margin-top:12px" data-a="flow" data-kind="grief">${ic("plus")} Ajouter un souci</button>`;
   if (gs.length) h += `<button class="btn primary wide" style="margin-top:10px" data-a="grief-run">${ic("sparkles")} ${res ? "Refaire l'analyse" : "Analyser avec ChatGPT"}</button>`;
-  if (res?.next_steps?.length) h += `<div class="section"><h2>Les étapes conseillées</h2></div><div class="howto">${res.next_steps.map((x, i) => `<div><b class="n">${i + 1}</b><span>${esc(x)}</span></div>`).join("")}</div>`;
-  if (res?.letter) h += `<div class="section"><h2>Courrier proposé</h2></div><div class="pv"><pre>${esc(res.letter)}</pre></div><button class="btn wide" style="margin-top:10px" data-a="copy" data-v="${esc(res.letter)}">${ic("copy")} Copier le courrier</button>`;
+  if (res?.next_steps?.length) h += foldSec("moe-steps", "Les étapes conseillées", res.next_steps.length, `<div class="howto">${res.next_steps.map((x, i) => `<div><b class="n">${i + 1}</b><span>${esc(x)}</span></div>`).join("")}</div>`, true);
+  if (res?.letter) h += foldSec("moe-letter", "Courrier proposé", "", `<div class="pv"><pre>${esc(res.letter)}</pre></div><button class="btn wide" style="margin-top:10px" data-a="copy" data-v="${esc(res.letter)}">${ic("copy")} Copier le courrier</button>`, false);
   h += `<div class="small muted" style="margin:14px 4px">Ces conseils aident à préparer l'échange : ce n'est pas un avis d'avocat.</div>`;
   return h;
 }

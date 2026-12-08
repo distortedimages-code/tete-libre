@@ -240,6 +240,8 @@ export function computeTiles(all, settings) {
   for (const d of docs) {
     if (d.analysis === "pending" || d.analysis === "running" || d.demoHidden) continue;
     if (d.analysis === "error") { tiles.push({ key: "err", d, kind: "error" }); continue; }
+    const doubt = (d.doubts || []).find((x) => !x.done);
+    if (doubt) { tiles.unshift({ key: "doubt", d, kind: "doubt", doubt }); continue; }
     if (["facture", "commande"].includes(d.kind) && d.status === "inconnu" && ttcOf(d)) tiles.push({ key: "paid", d, kind: "paid" });
     if (d.kind === "devis" && d.status === "inconnu") tiles.push({ key: "signed", d, kind: "signed" });
     if (!d.lot && ["devis", "facture", "commande", "paiement"].includes(d.kind)) tiles.push({ key: "lot", d, kind: "lot", lots });

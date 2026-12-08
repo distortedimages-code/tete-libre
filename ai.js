@@ -45,6 +45,19 @@ const ITEM = {
     },
     question: S("string"),
     question_event: S("string"),
+    doubts: {
+      type: "array",
+      description: "Points dont tu n'es pas sûr, à faire confirmer par oui ou non (0 à 3).",
+      items: {
+        type: "object", additionalProperties: false,
+        properties: {
+          field: { type: "string", enum: ["supplier", "lot", "kind", "amount", "paid", "date", "match"] },
+          question: { type: "string", description: "Question fermée, très courte, à laquelle on répond par oui ou non." },
+          alt: S("string"),
+        },
+        required: ["field", "question", "alt"],
+      },
+    },
     summary: { type: "string" },
   },
 };
@@ -177,7 +190,10 @@ Règles :
 - version_of : id d'un document déjà enregistré dont celui-ci est une NOUVELLE VERSION (même fournisseur, même objet, devis révisé, indice B, avenant qui remplace, facture rectifiée). Sinon null. Ne confonds pas avec match_id.
 - is_moe : vrai si l'émetteur est le maître d'œuvre (honoraires, maîtrise d'œuvre, appels de fonds…).
 - events : rendez-vous ou dates à retenir (réunion de chantier, passage d'un artisan, livraison prévue d'un gros équipement, échéance d'une taxe). time au format HH:MM ou null.
+- supplier : l'ÉMETTEUR du document (l'entreprise en en-tête, avec son SIRET ou son logo), jamais le client ni le maître d'ouvrage. Si cet émetteur ressemble à un artisan connu (liste fournie), reprends exactement son nom. Si l'artisan est connu, son lot est en général le bon.
+- Photos prises au téléphone : le document peut être de travers, coupé ou flou. Lis ce qui est lisible, mets null pour ce qui ne l'est pas, n'invente jamais un chiffre.
 - question : une seule question très courte à poser à l'utilisateur, uniquement si une date importante manque pour agir (sinon null) ; question_event = titre de l'événement à créer avec la réponse.
+- doubts : uniquement si tu hésites vraiment (photo floue, montant mal lu, émetteur inconnu ou ambigu, deux lots possibles, rattachement incertain à un document existant). Au plus 3, du plus important au moins important, et [] si tout est clair. Chaque question se répond par OUI ou NON, en tutoyant, 12 mots maximum, et OUI confirme ce que tu as rempli. Exemples : « C'est bien une facture de Prestige Elec ? », « Je lis 1 250,50 € TTC, c'est ça ? », « C'est pour le lot Électricité ? », « Elle est déjà payée ? » (field paid : OUI = payée), « C'est la facture du devis Durand du 12 mars ? » (field match, seulement si match_id est rempli). alt = ta 2e hypothèse si la réponse est non (autre lot exact de la liste, autre fournisseur, autre type parmi devis/facture/commande, autre montant ou date AAAA-MM-JJ), sinon null.
 - summary : une phrase de 15 mots maximum, en français simple.
 - mail : rempli uniquement si la source est un mail (résumé en 3 à 8 mots, artisan = nom de l'entreprise ou de la personne, lot, relevant = le mail concerne-t-il le chantier). Sinon null.
 - Dates au format AAAA-MM-JJ.`;

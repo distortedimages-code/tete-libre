@@ -51,7 +51,7 @@ const fileMeta = (id, src) => ({ id, name: src.name, mime: src.mime || src.blob?
 
 // ---------- dépôt ----------
 export async function ingestFiles(files) {
-  const res = { added: 0, dup: 0, errs: [] };
+  const res = { added: 0, dup: 0, errs: [], ids: [] };
   for (const f of files) {
     let src;
     try { src = await ingest.prepare(f); } catch (e) { res.errs.push(`${f.name} : ${e.message}`); continue; }
@@ -59,7 +59,7 @@ export async function ingestFiles(files) {
     if (findByHash(src.hash)) { res.dup++; continue; }
     if (src.kind === "sheet") { res.sheets = [...(res.sheets || []), f]; continue; }
     if (src.kind === "eml") await addMailSource(src, { origin: "depot" });
-    else await addDocSource(src);
+    else res.ids.push(await addDocSource(src));
     res.added++;
   }
   return res;
@@ -84,6 +84,7 @@ async function addDocSource(src) {
   };
   await store.put(ph);
   if (engineOk()) enqueue(() => runDocAnalysis(store.get(id), src));
+  return id;
 }
 
 async function addMailSource(src, extra = {}) {
@@ -109,7 +110,8 @@ async function runDocAnalysis(ph, src) {
   try {
     const parts = src.kind === "text" ? [{ type: "input_text", text: src.text }] : await ingest.partsFor(src.kind, src.blob, src.name);
     const res = await ai.analyse(parts, ctx(), cfg());
-    await applyResult(res, { ph: store.get(ph.id), files: () => ph.files || [], thumbs: () => ph.thumb });
+    const ids = await applyResult(res, { ph: store.get(ph.id), files: () => ph.files || [], thumbs: () => ph.thumb });
+    window.dispatchEvent(new CustomEvent("tl:filed", { detail: { ph: ph.id, ids } }));
   } catch (e) {
     await store.put({ id: ph.id, analysis: e.message === "NO_KEY" ? "waiting" : "error", error: e.message === "NO_KEY" ? null : e.message });
   }
@@ -182,7 +184,22 @@ function docFromItem(it, base, s) {
     if (d.online && d.returnDays == null && !d.returnDeadline) { d.returnDays = 14; d.returnDefault = true; }
   }
   if (it.question) d.ask = { text: clean(it.question), event: clean(it.question_event) || clean(it.question) };
+  const dz = doubtsOf(it, s);
+  if (dz.length) d.doubts = dz;
   return d;
+}
+
+// doutes à faire trancher par oui / non
+function doubtsOf(it, s) {
+  return (it.doubts || []).filter((x) => x && x.question && x.field).slice(0, 3).map((x, i) => {
+    let alt = clean(x.alt) || null;
+    if (x.field === "lot" && alt && !s.lots.includes(alt)) alt = null;
+    if (x.field === "kind" && alt && !["devis", "facture", "commande", "paiement", "courrier"].includes(alt)) alt = null;
+    if (x.field === "amount") alt = num(alt);
+    if (x.field === "date") alt = validDate(alt);
+    if (x.field === "match" && !it.match_id) return null;
+    return { i, field: x.field, q: clean(x.question), alt: alt ?? null, done: false };
+  }).filter(Boolean);
 }
 
 async function mergeInto(t, it, base) {
@@ -221,6 +238,8 @@ async function fillInto(t, it, base) {
   if (!t.thumb && base.thumb) p.thumb = base.thumb;
   if (base.mailId) p.mailIds = [...new Set([...(t.mailIds || []), base.mailId])];
   if (t.status === "inconnu" && it.paid !== "inconnu") p.status = it.paid === "oui" ? "payee" : "a_payer";
+  const dz = doubtsOf(it, settings()).filter((x) => x.field !== "match");
+  if (dz.length) p.doubts = [...(t.doubts || []).filter((x) => !x.done), ...dz];
   await store.put(p);
   await addEvents(it.events, t.id);
 }
