@@ -672,3 +672,8 @@ nav.tabs .undo-tab.pulse{animation:undoPulse .5s}
 .tf-s0{left:14%;top:18%}.tf-s1{right:14%;top:26%;animation-delay:.6s}.tf-s2{left:22%;bottom:14%;animation-delay:1.2s}
 @keyframes tfFloat{50%{transform:translateY(-8px) rotate(-4deg)}}
 @media (max-height:700px){.tour-txt b{font-size:21px}.tour-txt p{font-size:14.5px}.tour-in{gap:10px;padding-top:calc(env(safe-area-inset-top) + 16px)}}
+/* illustration entière (3:2), carte centrée */
+.tour-stack{display:grid;align-items:center}
+.tour-card{position:relative;inset:auto;grid-area:1/1}
+.tour-art{flex:none;aspect-ratio:3/2;min-height:0}
+.tour-art img{object-fit:contain}
