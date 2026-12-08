@@ -882,9 +882,11 @@ async function saveSettingsForm(f) {
   const lots = v.lots.split("\n").map((x) => x.trim()).filter(Boolean);
   const funding = v.funding.split("\n").map((l) => { const [n, a] = l.split(";"); return { name: (n || "").trim(), amount: L.num(a) }; }).filter((x) => x.name && x.amount != null);
   const members = v.members.split("\n").map((x) => x.trim()).filter(Boolean);
-  await store.saveShared({ members: members.length ? members : DEFAULT_MEMBERS, payers: (v.payers || "").trim() || L.DEFAULT_PAYERS, funding, moeName: v.moeName.trim(), budget: L.num(v.budget), receptionDate: L.validDate(v.receptionDate), gmailClientId: v.gmailClientId.trim(), gmailSince: L.validDate(v.gmailSince), gmailQuery: v.gmailQuery.trim(), lots: lots.length ? lots : L.DEFAULT_LOTS });
+  await store.saveShared({ members: members.length ? members : DEFAULT_MEMBERS, payers: (v.payers || "").trim() || L.DEFAULT_PAYERS, funding, moeName: v.moeName.trim(), budget: L.num(v.budget), receptionDate: L.validDate(v.receptionDate), gmailClientId: v.gmailClientId.replace(/\s+/g, ""), gmailSince: L.validDate(v.gmailSince), gmailQuery: v.gmailQuery.trim(), lots: lots.length ? lots : L.DEFAULT_LOTS });
   if (v.sbUrl.trim() !== (prev.sbUrl || "") || v.sbKey.trim() !== (prev.sbKey || "")) await sync.init(store.local()).catch((e) => toast(e.message, "alert-triangle"));
-  if (v.gmailClientId.trim()) gmail.preload(v.gmailClientId.trim());
+  const gid = v.gmailClientId.replace(/\s+/g, "");
+  if (gid && !/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gid)) toast(/^GOCSPX/i.test(gid) ? "Ça, c'est le code secret : il faut l'ID client (…apps.googleusercontent.com)" : "ID client Google incomplet : il doit finir par .apps.googleusercontent.com", "alert-triangle");
+  if (gid) gmail.preload(gid);
   if (v.openaiKey.trim() && !prev.openaiKey) { const n = await engine.retryWaiting(); if (n) toast(`${n} document${n > 1 ? "s" : ""} en cours d'analyse`, "sparkles"); }
 }
 
