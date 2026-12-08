@@ -4,9 +4,10 @@ import * as store from "./store.js";
 let sb = null, session = null, url = null, anon = null;
 let state = "off"; // off | ready | syncing | error
 let lastError = "";
+let lastOk = 0;
 const subs = new Set();
 const setState = (s, e = "") => { state = s; lastError = e; subs.forEach((f) => f()); };
-export const status = () => ({ state, lastError, email: session?.user?.email || null, configured: !!sb });
+export const status = () => ({ state, lastError, lastOk, email: session?.user?.email || null, configured: !!sb });
 export const onStatus = (f) => subs.add(f);
 export const isOn = () => !!(sb && session);
 
@@ -58,6 +59,7 @@ export function syncNow() {
         await store.mergeRemote(data);
         await store.setMeta("lastPull", data.at(-1).updated_at);
       }
+      lastOk = Date.now();
       setState("ready");
       return true;
     } catch (e) {

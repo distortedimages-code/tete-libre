@@ -15,7 +15,7 @@ async function generate(item) {
   for (const model of cfg.models) {
     const transparentOk = model !== "gpt-image-2";
     const body = {
-      model, prompt, n: 1, size: "1024x1024", quality: cfg.quality || "medium", output_format: "png",
+      model, prompt, n: 1, size: item.size || "1024x1024", quality: cfg.quality || "medium", output_format: "png",
       background: item.opaque ? "opaque" : transparentOk ? "transparent" : "auto",
     };
     const r = await fetch("https://api.openai.com/v1/images/generations", {
@@ -51,7 +51,8 @@ async function main() {
         const buf = await generate(it);
         const out = `img/${it.file}.webp`;
         await fs.mkdir(path.dirname(out), { recursive: true });
-        await sharp(buf).resize(256, 256).webp({ quality: 82, alphaQuality: 90 }).toFile(out);
+        const [w, h] = it.out || [256, 256];
+        await sharp(buf).resize(w, h, { fit: "cover" }).webp({ quality: it.out ? 80 : 82, alphaQuality: 90 }).toFile(out);
         if (it.app) {
           await sharp(buf).resize(180, 180).flatten({ background: "#F6F4EF" }).png().toFile("icon-180.png");
           await sharp(buf).resize(512, 512).flatten({ background: "#F6F4EF" }).png().toFile("icon-512.png");
@@ -68,12 +69,13 @@ async function main() {
   await Promise.all([worker(), worker(), worker()]);
 
   // inventaire des images disponibles pour l'app
-  const set = { heads: {}, lots: {}, shops: {}, app: await exists("img/app.webp") };
+  const set = { heads: {}, lots: {}, shops: {}, tour: {}, app: await exists("img/app.webp") };
   for (const it of cfg.items) {
     if (!(await exists(`img/${it.file}.webp`))) continue;
     const [dir, name] = it.file.split("/");
     if (dir === "lots") set.lots[name] = true;
     if (dir === "shops") set.shops[name] = true;
+    if (dir === "tour") set.tour[name] = true;
     if (dir === "heads") { const cat = name.replace(/-\d+$/, ""); (set.heads[cat] = set.heads[cat] || []).push(name); }
   }
   await fs.mkdir("img", { recursive: true });

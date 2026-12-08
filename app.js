@@ -11,6 +11,7 @@ import { loadDemo, clearDemo, hasDemo } from "./demo.js";
 import { avatar, lotIcon, lotColor, lotVisual, setIconSet, personAvatar } from "./avatar.js";
 import { sfx } from "./sound.js";
 import * as C from "./coach.js";
+import * as audit from "./audit.js";
 
 // ---------- petits outils ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -468,7 +469,7 @@ function refreshSheet() {
   if (!sh || !sh.type || !sh.el?.isConnected) return;
   const ae = document.activeElement;
   if (ae && sh.el.contains(ae) && /INPUT|SELECT|TEXTAREA/.test(ae.tagName)) return;
-  const builders = { doc: docBody, mail: mailBody, lot: lotBody, compare: compareBody, griefs: griefsBody, point: pointBody };
+  const builders = { doc: docBody, mail: mailBody, lot: lotBody, compare: compareBody, griefs: griefsBody, point: pointBody, history: historyBody };
   if (!builders[sh.type]) return;
   const item = sh.id ? store.get(sh.id) : null;
   if (sh.id && (!item || item.deleted)) return closeSheet();
@@ -811,7 +812,7 @@ async function importSheet(file) {
       f.addEventListener("submit", async (e) => {
         e.preventDefault();
         const keep = rows.filter((_, i) => f[`r${i}`]?.checked);
-        const r = await engine.commitSheet(keep, { budgetTotal: res.budget_total, funding: fund, lots, useLots: !!f.useLots?.checked, useBudget: !!f.useBudget?.checked });
+        const r = await audit.during("Import du tableau Excel", () => engine.commitSheet(keep, { budgetTotal: res.budget_total, funding: fund, lots, useLots: !!f.useLots?.checked, useBudget: !!f.useBudget?.checked }));
         closeSheet();
         toast(`${r.created} ajoutées, ${r.updated} complétées`, "file-invoice");
       });
@@ -855,8 +856,13 @@ function openSettings(sec) {
     <button class="btn primary" type="submit" style="padding:14px">${ic("check")} Enregistrer</button>
     <div class="box fold ${setOpen("data") ? "open" : ""}"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("folder")} <span>Données</span>${chev()}</h4><div class="fb">
       <button type="button" class="btn" data-a="setup">${ic("sparkles")} Relancer la mise en route</button>
+      <button type="button" class="btn" data-a="tour">${ic("presentation")} Revoir la présentation</button>
       <div class="acts"><button type="button" data-a="pick-sheet">${ic("file-invoice")} Importer Excel</button><button type="button" data-a="export">${ic("download")} Sauvegarde</button><button type="button" data-a="import">${ic("upload")} Restaurer</button></div>
       <div class="acts">${hasDemo() ? `<button type="button" data-a="demo-off">${ic("trash")} Retirer l'exemple</button>` : `<button type="button" data-a="demo">${ic("eye")} Charger l'exemple</button>`}<button type="button" class="danger" data-a="reset">${ic("trash")} Tout effacer ici</button></div></div></div>
+    <div class="box fold ${setOpen("history") ? "open" : ""}"><h4 class="fh" data-a="fold" role="button" tabindex="0">${ic("history")} <span>Historique d'activité</span>${chev()}</h4><div class="fb">
+      <div class="small muted">Qui a changé quoi, et quand. ${sync.isOn() ? "Partagé entre vos appareils." : "Sans partage entre appareils, il ne montre que cet appareil."}</div>
+      ${historyRows(logList().slice(0, 4), { compact: true }) || `<div class="small muted">Rien pour l'instant.</div>`}
+      <button type="button" class="btn" data-a="history">${ic("history")} Voir tout l'historique</button></div></div>
     <div class="version">${esc(versionLabel())}</div>
   </form>`;
   openSheet("Réglages", body, null, (ov) => {
@@ -914,6 +920,8 @@ const actions = {
   "pg-link": (el) => { const i = Number(el.dataset.i); ui.pg.links[i] = !ui.pg.links[i]; ui.sheet.el.querySelector(".sb").innerHTML = photoGroupBody(); },
   "pg-go": () => { const { files, mode } = ui.pg; mode === "auto" ? sendPhotos(files, "auto") : sendPhotos(files, "groups", pgGroups()); },
   point: () => openPoint(),
+  history: () => openHistory(),
+  "hist-who": (el) => { ui.histWho = el.dataset.v; refreshSheet(); },
   "tip-off": (el) => { tipsOff[el.dataset.k] = Date.now(); try { localStorage.setItem(TIPS_KEY, JSON.stringify(tipsOff)); } catch { /* ignoré */ } sfx("swish"); const c = el.closest(".tip"); c.classList.add("gone"); setTimeout(() => (ui.sheet?.type === "point" ? refreshSheet() : render()), 220); },
   "tip-go": (el) => { const g = JSON.parse(el.dataset.spec); closeSheet(); if (g.tab) { ui.tab = g.tab; render(); window.scrollTo(0, 0); } else if (g.a === "settings") openSettings(g.sec); else if (g.a === "griefs") openGriefs(); },
   "todo-from": (el) => addTodo(JSON.parse(el.dataset.spec)),
@@ -1189,7 +1197,7 @@ $("#jsonIn").addEventListener("change", async (e) => {
         const key = Object.keys(files).find((k) => k.startsWith("files/" + fm.id));
         if (key) { await store.putBlob(fm.id, new Blob([files[key]], { type: fm.mime || "" })); n++; }
       }
-      await store.putMany(data.items);
+      await audit.during(`Import du fichier du chantier · ${data.items.length} éléments`, () => store.putMany(data.items));
       closeSheet();
       toast(`${data.items.length} éléments et ${n} fichiers importés`, "upload");
       afterImport();
@@ -1235,7 +1243,7 @@ async function tidyPayers() {
     const c = L.canonPayer(d.paidBy, s);
     if (c.name && (c.name !== d.paidBy || (c.how && !d.paidHow))) fix.push({ id: d.id, paidBy: c.name, ...(c.how && !d.paidHow ? { paidHow: c.how } : {}) });
   }
-  if (fix.length) await store.putMany(fix);
+  if (fix.length) await audit.during("Noms des payeurs remis au propre", () => store.putMany(fix));
   return fix.length;
 }
 const ICON_APP = () => `<img src="img/app.webp" alt="" style="width:100%;height:100%;border-radius:22px;object-fit:cover" onerror="this.replaceWith(document.createTextNode(''))">`;
@@ -1265,10 +1273,12 @@ function showUndo() {
 async function undo() {
   const u = undoStack.pop();
   if (!u) return;
-  for (const s0 of u.snap) {
-    if (s0.__new) { if (store.get(s0.id)) await store.put({ id: s0.id, deleted: true }); }
-    else { const { dirty, updatedAt, ...rest } = s0; await store.replace(rest); }
-  }
+  await audit.during(`Annulé : ${u.label}`, async () => {
+    for (const s0 of u.snap) {
+      if (s0.__new) { if (store.get(s0.id)) await store.put({ id: s0.id, deleted: true }); }
+      else { const { dirty, updatedAt, ...rest } = s0; await store.replace(rest); }
+    }
+  });
   ui.deckSkip.clear();
   sfx("back");
   toast(`Annulé : ${u.label}`, "arrow-back-up");
@@ -1459,6 +1469,141 @@ async function artisanFollowsLot(id, lot) {
   if (!a || a.lot === lot) return;
   const elsewhere = L.currentDocs(store.all()).some((x) => x.id !== id && L.sameName(x.supplier, d.supplier) && x.lot && x.lot === a.lot);
   if (!elsewhere) { undoStack.at(-1)?.snap.push(JSON.parse(JSON.stringify(a))); await store.put({ id: a.id, lot }); }
+}
+
+// ---------- présentation (cartes à faire glisser) ----------
+const TOUR_V = 1;
+const TOUR = [
+  { key: "welcome", color: "violet", icon: "home-heart", title: (n) => (n ? `Salut ${n} !` : "Bienvenue !"), text: "Tête libre s'occupe des papiers du chantier. Tu déposes, l'app lit, range et te pose des questions simples." },
+  { key: "drop", color: "blue", icon: "file-upload", title: () => "Tu déposes tout ici", text: "Factures, devis, photos, captures d'écran, mails, dossiers entiers, ton tableau Excel… Un seul endroit, l'app trie.", chips: [["file-type-pdf", "PDF"], ["photo", "Photos"], ["device-mobile", "Captures"], ["mail", "Mails"], ["folder", "Dossiers"], ["table", "Excel"]] },
+  { key: "photo", color: "amber", icon: "camera", title: () => "Une facture ? Une photo.", text: "Photographie-la. ChatGPT reconnaît l'artisan, le montant et le lot, et la range au bon endroit. Plusieurs pages ? Elles deviennent un seul document." },
+  { key: "sms", color: "teal", icon: "message-circle", title: () => "Un SMS, un WhatsApp ?", text: "Glisse la capture d'écran. L'app résume, crée les rappels dans l'agenda et te propose une réponse prête à envoyer." },
+  { key: "swipe", color: "green", icon: "hand-move", title: () => "Tu tranches d'un geste", text: "Les cartes arrivent sur l'accueil : à droite c'est oui ou payé, à gauche c'est plus tard. Comme ces cartes-ci." },
+  { key: "question", color: "coral", icon: "help-circle", title: () => "Un doute ? Oui ou non.", text: "Quand l'app hésite, elle te montre le document et demande : « C'est bien une facture de Prestige Elec ? »." },
+  { key: "progress", color: "violet", icon: "checklist", title: () => "Tu vois où on en est", text: "L'avancement par étape, les conseils du moment, ta liste à faire avec des rappels sur ton téléphone et des messages déjà écrits." },
+  { key: "moe", color: "red", icon: "file-search", title: () => "Le maître d'œuvre", text: "Note ce qui ne va pas : l'app le compare à son contrat et te dit ce qui est prévu, avec un courrier prêt." },
+  { key: "together", color: "blue", icon: "cloud", title: () => "Partagé, et sans risque", text: "Tout est synchronisé avec Yoann. Une erreur ? Le bouton Annuler en bas. Et l'historique garde la trace de tout." },
+  { key: "go", color: "green", icon: "rocket", title: () => "À toi de jouer", text: "Commence par une facture ou un dossier. Le reste vient tout seul.", last: true },
+];
+let tourImgs = {};
+function tourArt(t) {
+  if (tourImgs[t.key]) return `<img src="img/tour/${t.key}.webp" alt="" draggable="false">`;
+  // en attendant les illustrations : composition d'icônes
+  return `<div class="tour-fallback c-${t.color}"><span class="tf-big">${ic(t.icon)}</span>${(t.chips || [["sparkles"], ["check"], ["heart"]]).slice(0, 3).map(([i], k) => `<span class="tf-s tf-s${k}">${ic(i)}</span>`).join("")}</div>`;
+}
+function tourCard(t, i, n) {
+  const name = store.local().prenom || "";
+  return `<div class="tour-card c-${t.color}" data-i="${i}">
+    <div class="tour-art">${tourArt(t)}</div>
+    <div class="tour-txt"><b>${esc(t.title(name))}</b><p>${esc(t.text)}</p>
+      ${t.chips ? `<div class="tour-chips">${t.chips.map(([icn, l]) => `<span>${ic(icn)}${esc(l)}</span>`).join("")}</div>` : ""}
+      ${t.last ? `<div class="tour-go"><button class="btn primary wide" data-a="tour-cam">${ic("camera")} Photographier une facture</button><button class="btn wide" data-a="tour-files">${ic("file-upload")} Déposer des documents</button></div>` : ""}
+    </div></div>`;
+}
+function openTour() {
+  if (document.querySelector(".tour")) return;
+  ui.tourI = 0;
+  const el = document.createElement("div");
+  el.className = "tour";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", "Présentation de l'app");
+  document.body.appendChild(el);
+  renderTour();
+  sfx("pop");
+}
+function renderTour() {
+  const el = document.querySelector(".tour");
+  if (!el) return;
+  const i = ui.tourI, n = TOUR.length;
+  el.innerHTML = `<div class="tour-in">
+    <div class="tour-top"><span class="tour-count">${i + 1} / ${n}</span><button class="tour-skip" data-a="tour-end">Passer</button></div>
+    <div class="tour-stack">${i + 1 < n ? `<div class="tour-card ghost c-${TOUR[i + 1].color}" aria-hidden="true"><div class="tour-art">${tourArt(TOUR[i + 1])}</div></div>` : ""}${tourCard(TOUR[i], i, n)}</div>
+    <div class="tour-dots">${TOUR.map((_, k) => `<i class="${k === i ? "on" : k < i ? "past" : ""}"></i>`).join("")}</div>
+    <div class="tour-nav"><button class="btn" data-a="tour-prev" ${i ? "" : "disabled"} aria-label="Précédent">${ic("arrow-left")}</button><button class="btn primary" data-a="tour-next">${i + 1 < n ? `Suivant ${ic("arrow-right")}` : `C'est parti ${ic("check")}`}</button></div>
+  </div>`;
+  mountTourSwipe(el.querySelector(".tour-card:not(.ghost)"));
+}
+function mountTourSwipe(card) {
+  if (!card) return;
+  let x0 = 0, y0 = 0, dx = 0, on = false, decided = false;
+  card.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    on = true; decided = false; x0 = e.clientX; y0 = e.clientY; dx = 0; card.style.transition = "none";
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!on) return;
+    dx = e.clientX - x0;
+    if (!decided) { if (Math.abs(e.clientY - y0) > 14 && Math.abs(e.clientY - y0) > Math.abs(dx)) { on = false; return; } if (Math.abs(dx) > 8) decided = true; }
+    if (decided) card.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
+  });
+  const end = () => {
+    if (!on) return;
+    on = false; card.style.transition = "";
+    if (decided && Math.abs(dx) > 80) return tourFly(dx > 0 ? 1 : -1, dx < 0 ? 1 : -1);
+    card.style.transform = "";
+  };
+  window.addEventListener("pointerup", end, { once: false });
+  window.addEventListener("pointercancel", end, { once: false });
+  card.addEventListener("dragstart", (e) => e.preventDefault());
+}
+// dir : sens de l'envol ; step : +1 carte suivante, -1 précédente (glisser à droite = revenir)
+function tourFly(dir, step) {
+  const card = document.querySelector(".tour-card:not(.ghost)");
+  if (step < 0 && ui.tourI === 0) { if (card) card.style.transform = ""; return; }
+  sfx("swish");
+  if (card) { card.style.transition = "transform .32s ease, opacity .32s"; card.style.transform = `translateX(${dir * 520}px) rotate(${dir * 24}deg)`; card.style.opacity = "0"; }
+  setTimeout(() => {
+    if (step > 0 && ui.tourI + 1 >= TOUR.length) return endTour(true);
+    ui.tourI = Math.max(0, ui.tourI + step);
+    renderTour();
+  }, 260);
+}
+function endTour(party) {
+  store.saveLocal({ tourSeen: TOUR_V });
+  const el = document.querySelector(".tour");
+  if (!el) return;
+  if (party) { sfx("done"); el.insertAdjacentHTML("beforeend", confetti()); }
+  el.classList.add("out");
+  setTimeout(() => el.remove(), party ? 900 : 260);
+}
+
+// ---------- historique d'activité ----------
+const logList = () => store.all().filter((x) => x.type === "log" && !x.deleted).sort((a, b) => b.at - a.at);
+function whoAvatar(who, size) {
+  if (who === "ChatGPT") return `<span class="av" style="--s:${size}px"><span class="av-shop c-violet">${ic("sparkles")}</span></span>`;
+  if (who === "Gmail") return `<span class="av" style="--s:${size}px"><span class="av-shop c-red">${ic("mail")}</span></span>`;
+  const i = membersList().indexOf(who);
+  return i >= 0 ? personAvatar(who, i, size) : `<span class="av" style="--s:${size}px"><span class="av-shop c-gray">${ic("user")}</span></span>`;
+}
+const hhmm = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+function historyRows(list, { compact = false } = {}) {
+  if (!list.length) return "";
+  return `<div class="list hist">${list.map((e) => {
+    const more = (e.lines || []).length > 1 || (e.lines?.[0] && e.lines[0].text !== e.title);
+    const meta = [e.who, e.device, compact ? L.relDays(L.iso(new Date(e.at))) + " " + hhmm(e.at) : hhmm(e.at)].filter(Boolean).join(" · ");
+    const head = `${whoAvatar(e.who, 34)}<div class="t"><b>${esc(e.title)}</b><span>${esc(meta)}${e.count > (e.lines || []).length ? ` · ${e.count} changements` : ""}</span></div>`;
+    if (compact || !more) { const ref = e.lines?.length === 1 && e.lines[0].ref && store.get(e.lines[0].ref) && !store.get(e.lines[0].ref).deleted ? e.lines[0].ref : null; return `<div class="row" ${ref ? `data-a="${store.get(ref).type === "mail" ? "open-mail" : "open"}" data-id="${ref}"` : ""}>${head}</div>`; }
+    const op = isOpen("hist:" + e.id, false);
+    return `<div class="fold hrow ${op ? "open" : ""}" data-fk="hist:${e.id}"><div class="row fh" data-a="fold" role="button" tabindex="0">${head}${chev()}</div><div class="fb"><div class="hlines">${e.lines.map((l) => { const ok = l.ref && store.get(l.ref) && !store.get(l.ref).deleted; return `<div class="hl" ${ok ? `data-a="${store.get(l.ref).type === "mail" ? "open-mail" : "open"}" data-id="${l.ref}"` : ""}>${ic(l.icon || "point")}<span>${esc(l.text)}</span>${ok ? ic("chevron-right") : ""}</div>`; }).join("")}</div></div></div>`;
+  }).join("")}</div>`;
+}
+function openHistory() { ui.histWho = ui.histWho || ""; openSheet("Historique d'activité", historyBody(), { type: "history" }); }
+function historyBody() {
+  const all = logList();
+  const whos = [...new Set(all.map((e) => e.who))];
+  const list = (ui.histWho ? all.filter((e) => e.who === ui.histWho) : all).slice(0, 300);
+  const st = sync.status();
+  let h = `<div class="hist-sync">${ic(sync.isOn() ? "cloud" : "cloud-off")}<span>${sync.isOn() ? `En ligne${st.lastOk ? ` · synchronisé à ${hhmm(st.lastOk)}` : ""} · les changements faits sur les autres appareils arrivent à la synchro` : "Partage entre appareils non branché : cet historique ne montre que ce qui a été fait ici"}</span></div>`;
+  if (whos.length > 1) h += `<div class="seg" style="margin:12px 0">${[["", "Tout"], ...whos.map((w) => [w, w])].map(([k, l]) => `<button class="${ui.histWho === k ? "on" : ""}" data-a="hist-who" data-v="${esc(k)}">${esc(l)}</button>`).join("")}</div>`;
+  if (!list.length) return h + empty("history", "Rien pour l'instant", "Chaque changement (paiement coché, document ajouté, réglage modifié…) apparaîtra ici.");
+  const days = new Map();
+  for (const e of list) { const k = L.iso(new Date(e.at)); if (!days.has(k)) days.set(k, []); days.get(k).push(e); }
+  for (const [d, es] of days) {
+    const n = L.daysUntil(d);
+    h += `<div class="lothead"><span>${n === 0 ? "Aujourd'hui" : n === -1 ? "Hier" : esc(L.longDate(d))}</span><span>${es.length}</span></div>` + historyRows(es);
+  }
+  if (all.length > 300) h += `<div class="small muted" style="margin:10px 4px">Les 300 derniers gestes sont affichés.</div>`;
+  return h;
 }
 
 // ---------- conseils ----------
@@ -2172,7 +2317,13 @@ Object.assign(actions, {
     gmail.connect(store.local().gmailEmail).then(() => openSetup("gmail")).catch((e) => setMsg(e.message, false));
   },
   "setup-gmail-sync": (el) => { doGmailSync(); openSetup(el.dataset.next); },
-  "setup-finish": () => { store.saveLocal({ setupDone: true }); closeSheet(); toast("Bonne route sur le chantier", "sparkles"); },
+  "setup-finish": () => { store.saveLocal({ setupDone: true }); closeSheet(); if ((store.local().tourSeen || 0) < TOUR_V) setTimeout(openTour, 350); else toast("Bonne route sur le chantier", "sparkles"); },
+  tour: () => { closeSheet(); openTour(); },
+  "tour-next": () => tourFly(-1, 1),
+  "tour-prev": () => tourFly(1, -1),
+  "tour-end": () => endTour(false),
+  "tour-cam": () => { endTour(true); setTimeout(() => $("#camIn").click(), 50); },
+  "tour-files": () => { endTour(true); setTimeout(() => $("#fileIn").click(), 50); },
   "home-key": async (el) => { if (await checkKey($("#homeKey")?.value, el)) { toast("ChatGPT est branché", "sparkles"); render(); } },
   "config-link": async () => {
     const link = configLink();
@@ -2206,6 +2357,7 @@ function applyUpdate() {
   location.replace(location.pathname + "?v=" + updateTo + location.hash);
 }
 async function start() {
+  store.setAuditor((prev, next) => { audit.setMe(store.local().prenom); audit.record(prev, next); });
   // juste après une mise à jour : on le dit, et on nettoie l'adresse
   if (/[?&]v=/.test(location.search)) { history.replaceState(null, "", location.pathname + location.hash); setTimeout(() => toast("App mise à jour", "sparkles"), 1200); }
   await store.open();
@@ -2220,7 +2372,7 @@ async function start() {
   engine.onBusy(render);
   engine.onGmail(render);
   const fromLink = readConfigLink();
-  try { const r = await fetch("img/icons.json", { cache: "no-cache" }); if (r.ok) setIconSet(await r.json()); } catch { /* pas encore d'icônes */ }
+  try { const r = await fetch("img/icons.json", { cache: "no-cache" }); if (r.ok) { const set = await r.json(); setIconSet(set); tourImgs = set.tour || {}; } } catch { /* pas encore d'icônes */ }
   render();
   try {
     if (await sync.init(store.local())) { await sync.syncNow(); engine.retryWaiting(); }
@@ -2229,6 +2381,7 @@ async function start() {
   if (cid) gmail.preload(cid);
   if (fromLink && !sync.isOn()) openSetup("sync");
   else if (!store.local().setupDone && !ui.sheet) openSetup(null);
+  else if ((store.local().tourSeen || 0) < TOUR_V && !ui.sheet) setTimeout(openTour, 700);
   setInterval(() => { if (document.visibilityState === "visible") sync.syncNow(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { sync.syncNow(); checkUpdate(); } });
   window.addEventListener("pageshow", (e) => { if (e.persisted) checkUpdate(); });

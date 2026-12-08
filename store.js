@@ -38,19 +38,27 @@ function notify() {
 }
 export const onChange = (f) => listeners.add(f);
 
+// historique : fonction appelée à chaque écriture faite sur cet appareil (pas pour ce qui vient du serveur)
+let auditor = null;
+export const setAuditor = (f) => { auditor = f; };
+const audit = (prev, next) => { try { auditor?.(prev, next); } catch { /* l'historique ne doit jamais bloquer */ } };
+
 // enregistre (fusion) et marque à synchroniser
-export async function put(item, { silent = false, remote = false } = {}) {
+export async function put(item, { silent = false, remote = false, noAudit = false } = {}) {
   const prev = items.get(item.id) || {};
   const next = { ...prev, ...item };
   if (!remote) { next.updatedAt = Date.now(); next.dirty = 1; }
   items.set(next.id, next);
   await req(tx("items", "readwrite").put(next));
+  if (!remote && !noAudit) audit(prev, next);
   if (!silent) notify();
   return next;
 }
 // remplace entièrement un élément (pour « Annuler »)
 export async function replace(item) {
+  const prev = items.get(item.id) || {};
   const next = { ...item, updatedAt: Date.now(), dirty: 1 };
+  audit(prev, next);
   items.set(next.id, next);
   await req(tx("items", "readwrite").put(next));
   notify();

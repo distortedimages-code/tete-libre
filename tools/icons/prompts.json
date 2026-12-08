@@ -9,7 +9,8 @@
   "icon": "Icône illustrée pour une application mobile de suivi de chantier. Style : illustration plate moderne et douce, formes arrondies, volumes légers avec un dégradé discret, contours propres sans trait noir épais, palette lumineuse et gaie (jaune soleil, corail, bleu ciel, vert menthe, lilas), objet unique centré occupant environ 75 % du cadre, légère ombre portée douce sous l'objet, fond transparent. Aucun texte, aucune lettre, aucun chiffre, aucun logo.",
   "head": "Avatar rond pour une application mobile : buste d'un personnage de dessin animé sympathique, de face, grand sourire, yeux expressifs, style illustration plate 2D douce et arrondie, couleurs lumineuses et chaleureuses, cadrage tête et épaules centré, fond transparent. Personnage inventé, pas une personne réelle. Aucun texte, aucun logo, aucune marque.",
   "app": "Icône d'application iOS, carré plein cadre sans coins arrondis (iOS les arrondit), illustration plate moderne et lumineuse : une petite maison stylisée au toit corail sur un fond crème très clair, une coche verte ronde à côté, sensation de calme et de légèreté. Aucun texte.",
-  "trade": "Avatar rond et drôle pour une application mobile : buste d'un personnage de dessin animé, caricature bienveillante et exagérée de son métier, de face, expression joyeuse et comique, grosse tête, accessoires du métier bien visibles et reconnaissables, style illustration 2D plate, douce et arrondie, couleurs vives et lumineuses, cadrage tête et épaules centré, fond transparent. Personnage inventé, pas une personne réelle. Aucun texte, aucun logo, aucune marque."
+  "trade": "Avatar rond et drôle pour une application mobile : buste d'un personnage de dessin animé, caricature bienveillante et exagérée de son métier, de face, expression joyeuse et comique, grosse tête, accessoires du métier bien visibles et reconnaissables, style illustration 2D plate, douce et arrondie, couleurs vives et lumineuses, cadrage tête et épaules centré, fond transparent. Personnage inventé, pas une personne réelle. Aucun texte, aucun logo, aucune marque.",
+  "scene": "Illustration horizontale pour une carte de présentation d'une application mobile de suivi de chantier de maison. Style : illustration plate moderne, douce et arrondie, un peu drôle et pleine de vie, volumes légers avec dégradés discrets, contours propres, palette lumineuse et gaie (jaune soleil, corail, bleu ciel, vert menthe, lilas), fond uni pastel très clair qui remplit tout le cadre, composition centrée et aérée avec une marge autour du sujet. Personnages inventés au style dessin animé, pas de personnes réelles. Aucun texte lisible, aucune lettre, aucun chiffre, aucun logo, aucune marque."
  },
  "items": [
   {
@@ -518,6 +519,116 @@
    "file": "heads/shopkeeper-2",
    "style": "trade",
    "prompt": "Une livreuse avec un colis empilé jusqu'au menton et une casquette, l'air pressée mais joyeuse."
+  },
+  {
+   "file": "tour/welcome",
+   "style": "scene",
+   "prompt": "Fond lilas très clair. Une femme souriante en salopette se détend dans un hamac devant une petite maison neuve presque terminée au toit corail, une tasse à la main, pendant que trois petits robots ronds et mignons portent des dossiers colorés et rangent des papiers dans une étagère. Ambiance légère : elle a enfin la tête libre.",
+   "opaque": true,
+   "size": "1536x1024",
+   "out": [
+    768,
+    512
+   ]
+  },
+  {
+   "file": "tour/drop",
+   "style": "scene",
+   "prompt": "Fond bleu ciel très clair. Une grande boîte magique ouverte et souriante au centre ; de tous côtés y volent une facture papier, une photo, un smartphone avec une capture d'écran, une enveloppe de mail, un dossier, un tableau vert de tableur et une feuille PDF rouge. De l'autre côté sortent des dossiers bien rangés de couleurs différentes, avec des petites étincelles.",
+   "opaque": true,
+   "size": "1536x1024",
+   "out": [
+    768,
+    512
+   ]
+  },
+  {
+   "file": "tour/photo",
+   "style": "scene",
+   "prompt": "Fond jaune très clair. Une main tient un smartphone qui photographie une facture papier posée sur une table avec un crayon et une tasse ; un flash doux. À droite, la facture s'envole dans un dossier coloré marqué d'un petit casque de chantier et d'une coche verte.",
+   "opaque": true,
+   "size": "1536x1024",
+   "out": [
+    768,
+    512
+   ]
+  },
+  {
+   "file": "tour/sms",
+   "style": "scene",
+   "prompt": "Fond vert menthe très clair. Un smartphone affiche des bulles de conversation colorées (sans texte lisible, juste des traits) ; des flèches transforment la conversation en un petit calendrier avec une cloche de rappel et en un avion en papier qui part comme réponse envoyée.",
+   "opaque": true,
+   "size": "1536x1024",
+   "out": [
+    768,
+    512
+   ]
+  },
+  {
+   "file": "tour/swipe",
+   "style": "scene",
+   "prompt": "Fond vert très clair. Une main fait glisser une carte sur l'écran d'un grand smartphone, façon application de rencontre : une carte s'envole à droite avec un grand tampon rond vert portant une coche, une autre à gauche avec un tampon orange portant une petite horloge. Mouvement dynamique et joyeux.",
+   "opaque": true,
+   "size": "1536x1024",
+   "out": [
+    768,
+    512
+   ]
+  },
+  {
+   "file": "tour/question",
+   "style": "scene",
+   "prompt": "Fond corail très clair. Un petit robot assistant tout rond et adorable, sourcils levés, tient une feuille de facture et montre une bulle avec un point d'interrogation ; devant lui deux gros boutons ronds, un vert avec une coche et un rouge avec une croix.",
+   "opaque": true,
+   "size": "1536x1024",
+   "out": [
+    768,
+    512
+   ]
+  },
+  {
+   "file": "tour/progress",
+   "style": "scene",
+   "prompt": "Fond lilas très clair. Une maison en construction vue de côté avec un chemin d'étapes qui monte comme un jeu de plateau (fondations, murs, toit, peinture), une barre de progression presque pleine, une liste de tâches cochées et un smartphone avec une cloche de notification.",
+   "opaque": true,
+   "size": "1536x1024",
+   "out": [
+    768,
+    512
+   ]
+  },
+  {
+   "file": "tour/moe",
+   "style": "scene",
+   "prompt": "Fond rouge très clair. Une grande loupe au-dessus d'un contrat posé sur un bureau avec un casque de chantier blanc ; à côté, une ampoule lumineuse dans une bulle de conseil et une enveloppe prête à partir. Ambiance sérieuse mais rassurante.",
+   "opaque": true,
+   "size": "1536x1024",
+   "out": [
+    768,
+    512
+   ]
+  },
+  {
+   "file": "tour/together",
+   "style": "scene",
+   "prompt": "Fond bleu très clair. Une femme et un homme dessinés, chacun avec son smartphone, reliés par un petit nuage souriant avec des flèches de synchronisation ; une grosse flèche ronde d'annulation et une petite horloge d'historique flottent à côté.",
+   "opaque": true,
+   "size": "1536x1024",
+   "out": [
+    768,
+    512
+   ]
+  },
+  {
+   "file": "tour/go",
+   "style": "scene",
+   "prompt": "Fond vert menthe très clair. Une petite maison neuve au toit corail avec un cœur au-dessus, des confettis colorés, une fusée en carton qui décolle à côté et un drapeau de départ. Joie et énergie.",
+   "opaque": true,
+   "size": "1536x1024",
+   "out": [
+    768,
+    512
+   ]
   }
  ]
 }
